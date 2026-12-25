@@ -1,0 +1,10 @@
+[Unit]
+Description=CrystalOS: codzienne sprawdzanie aktualizacji
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target
