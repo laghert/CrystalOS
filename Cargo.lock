@@ -606,6 +606,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quartz"
+version = "0.1.0"
+dependencies = [
+ "crystalos-ui",
+ "gtk4",
+ "libadwaita",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"

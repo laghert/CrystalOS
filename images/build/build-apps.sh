@@ -104,3 +104,7 @@ test -d $OUT/usr/share/icons/WhiteSur-dark
 echo "== CrystalOS"
 cargo_build /src/CrystalOS --locked -p crystal-firstboot
 install -Dm755 -t $OUT/usr/bin "$(bin CrystalOS crystal-firstboot)"
+cargo_build /src/CrystalOS --locked -p quartz
+install -Dm755 -t $OUT/usr/bin "$(bin CrystalOS quartz)"
+install -Dm644 -t $OUT/usr/share/applications /src/CrystalOS/crates/quartz/data/dev.crystalos.Quartz.desktop
+install -Dm644 -t $OUT/usr/share/icons/hicolor/scalable/apps /src/CrystalOS/crates/quartz/data/dev.crystalos.Quartz.svg
