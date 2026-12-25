@@ -25,7 +25,9 @@ jobs:
       - uses: actions/checkout@v5
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: shellcheck -x test/vm.sh images/build/*.sh iso/build.sh
+      - run: |
+          shellcheck -x test/vm.sh test/session.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/lib/greenboot/check/required.d/*.sh
+          test/session.sh
         env:
           LANG: C.UTF-8 # bez tego shellcheck wywala się na polskich znakach
 

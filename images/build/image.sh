@@ -40,6 +40,15 @@ else
 fi
 systemctl enable "$dm.service" NetworkManager.service
 systemctl enable crystalos-home-snapshot.timer
+# Samonaprawa: nieudany start nowej wersji cofa ją (greenboot), zepsute ustawienia pulpitu
+# odkłada na bok /usr/libexec/crystalos/session.
+systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.service
+if [[ $desktop == crystalde ]]; then
+    sed -i 's|^Exec=.*|Exec=/usr/libexec/crystalos/session|' /usr/share/wayland-sessions/crystalde.desktop
+    grep -qx 'Exec=/usr/libexec/crystalos/session' /usr/share/wayland-sessions/crystalde.desktop
+fi
+# Znacznik udanego startu stawia greenboot; fedorowy robi to po swojemu i kończy się błędem.
+systemctl --global mask grub-boot-success.timer grub-boot-success.service
 # Nazwa w menu startowym i Ustawieniach. ID zostaje „fedora”, bo zależą od niego narzędzia.
 sed -i -E 's/^NAME=.*/NAME="CrystalOS"/; s/^PRETTY_NAME=.*/PRETTY_NAME="CrystalOS '"$(rpm -E %fedora)"'"/; /^(VARIANT|VARIANT_ID|HOME_URL|DOCUMENTATION_URL|SUPPORT_URL|BUG_REPORT_URL|DEFAULT_HOSTNAME)=/d' /usr/lib/os-release
 printf 'VARIANT_ID=%s\nHOME_URL="https://github.com/laghert/CrystalOS"\nDEFAULT_HOSTNAME="crystal"\n' "$desktop" >>/usr/lib/os-release

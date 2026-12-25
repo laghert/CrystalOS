@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# Uruchamia CrystalDE i pilnuje, żeby zepsute ustawienia nie zamknęły drogi do pulpitu:
+# po dwóch awariach tuż po starcie odkłada je na bok i startuje w trybie awaryjnym.
+set -u
+config=${XDG_CONFIG_HOME:-$HOME/.config}/crystalde
+state=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos
+counter=$state/session-failures
+command=${CRYSTALOS_SESSION_COMMAND:-/usr/bin/crystalde-session}
+mkdir -p "$state"
+
+failures=$(cat "$counter" 2>/dev/null)
+[[ $failures =~ ^[0-9]+$ ]] || failures=0
+if ((failures >= 2)); then
+    if [[ -d $config ]]; then
+        backup=$config.zepsute-$(date +%Y%m%d-%H%M%S)
+        mv "$config" "$backup"
+        echo "CrystalOS: przywrócono domyślne ustawienia pulpitu, poprzednie są w $backup" >"$state/naprawa"
+    fi
+    export CRYSTAL_SAFE_MODE=1
+    failures=0
+fi
+
+start=$SECONDS
+"$command" "$@"
+status=$?
+if ((status != 0 && SECONDS - start < ${CRYSTALOS_CRASH_WINDOW:-45})); then
+    echo $((failures + 1)) >"$counter"
+else
+    rm -f "$counter"
+fi
+exit "$status"
