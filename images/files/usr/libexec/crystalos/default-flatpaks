@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Programy, których nie ma w obrazie: dociągane raz, przy pierwszym starcie z internetem.
+# Kto je potem odinstaluje, temu nie wracają.
+set -euo pipefail
+done_file=/var/lib/crystalos/flatpaks-done
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system --noninteractive --or-update flathub io.missioncenter.MissionCenter
+mkdir -p "$(dirname "$done_file")"
+touch "$done_file"

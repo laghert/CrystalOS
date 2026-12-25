@@ -1,0 +1,16 @@
+[Unit]
+Description=CrystalOS: pobranie domyślnych programów
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/crystalos/flatpaks-done
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/crystalos/default-flatpaks
+Restart=on-failure
+RestartSec=5min
+Nice=19
+
+[Install]
+WantedBy=multi-user.target
