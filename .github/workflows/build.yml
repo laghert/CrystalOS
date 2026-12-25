@@ -81,6 +81,12 @@ jobs:
             -v /var/lib/containers/storage:/var/lib/containers/storage -v "$PWD/output:/output" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build --output-dir /output --bootc-ref localhost/crystalos-installer --bootc-default-fs ext4 bootc-generic-iso
+      - name: Diagnostyka po błędzie
+        if: failure()
+        run: |
+          sudo dmesg | grep -iE "apparmor|denied|overlay|mount|audit" | tail -30 || true
+          sudo podman info --format '{{.Store.GraphDriverName}} {{.Store.GraphRoot}}' || true
+          findmnt -T /var/lib/containers/storage || true
       - uses: actions/upload-artifact@v4
         with:
           name: crystalos-iso
