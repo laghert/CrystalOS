@@ -280,6 +280,10 @@ fn show(ui: &Rc<Ui>, page: usize) {
         ui.confirm.grab_focus();
     } else if let Some(child) = ui.stack.visible_child() {
         // Klawiatura od razu trafia w pierwsze pole nowej strony.
+        // Bez czyszczenia GTK potrafi zacząć od poprzedniego fokusu i przeskoczyć pierwsze pole.
+        if let Some(root) = child.root() {
+            root.set_focus(None::<&gtk::Widget>);
+        }
         child.child_focus(gtk::DirectionType::TabForward);
     }
 }
