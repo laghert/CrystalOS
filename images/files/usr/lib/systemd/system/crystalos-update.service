@@ -1,0 +1,10 @@
+[Unit]
+Description=CrystalOS: pobieranie aktualizacji
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/auto-update
+Nice=19
+IOSchedulingClass=idle

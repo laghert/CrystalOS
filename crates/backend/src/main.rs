@@ -150,9 +150,6 @@ fn cleanup() {
 }
 
 fn preflight(cfg: &InstallConfig) -> Result<(), String> {
-    if !Path::new("/sys/firmware/efi").exists() {
-        return Err("CrystalOS wymaga uruchomienia w trybie UEFI".into());
-    }
     let devices: Vec<&String> = match &cfg.disk {
         Disk::Auto { device, .. } => vec![device],
         Disk::Manual { efi, boot, root, home, .. } => {
@@ -173,7 +170,33 @@ fn preflight(cfg: &InstallConfig) -> Result<(), String> {
             return Err(format!("{d} jest w użyciu (zamontowany), przerywam"));
         }
     }
+    // Bez UEFI GRUB potrzebuje na dysku z GPT własnej małej partycji. Automatyczny podział ją
+    // tworzy, przy ręcznym musi już być.
+    if !Path::new("/sys/firmware/efi").exists()
+        && let Disk::Manual { boot, .. } = &cfg.disk
+        && !disk_has_bios_boot(boot)?
+    {
+        return Err(
+            "Ten komputer uruchamia się w trybie BIOS: na dysku z /boot potrzebna jest partycja \
+             „BIOS boot” (1 MB) albo wybierz automatyczny podział"
+                .into(),
+        );
+    }
     Ok(())
+}
+
+/// GUID typu partycji „BIOS boot”.
+const BIOS_BOOT: &str = "21686148-6449-6e6f-744e-656564454649";
+
+fn lsblk(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("lsblk").args(args).output().map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn disk_has_bios_boot(partition: &str) -> Result<bool, String> {
+    let disk = lsblk(&["-ndo", "PKNAME", partition])?;
+    let disk = format!("/dev/{}", disk.trim());
+    Ok(lsblk(&["-nro", "PARTTYPE", &disk])?.lines().any(|t| t.trim().eq_ignore_ascii_case(BIOS_BOOT)))
 }
 
 fn expand(s: &str, vars: &mut HashMap<&str, String>, cfg: &InstallConfig) -> Result<String, String> {

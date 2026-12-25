@@ -50,6 +50,12 @@ else
 fi
 systemctl enable "$dm.service" NetworkManager.service
 systemctl enable crystalos-home-snapshot.timer
+# Aktualizacje pobiera tylko nasza usługa (omija wersje, które nie wystartowały). Timer bootc
+# potrafi sam restartować komputer.
+systemctl enable crystalos-update.timer
+systemctl enable crystalos-flatpaks.service
+systemctl --global enable crystalos-update-notify.timer
+systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer
 # Samonaprawa: nieudany start nowej wersji cofa ją (greenboot), zepsute ustawienia pulpitu
 # odkłada na bok /usr/libexec/crystalos/session.
 systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.service

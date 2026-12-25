@@ -58,7 +58,7 @@ Niesprawdzone: warianty `gnome`, `kde`, `xfce`, `-nvidia`; LUKS; partycjonowanie
 
 ## Znane ograniczenia
 
-- UEFI; Secure Boot niesprawdzony.
+- UEFI albo BIOS (BIOS niesprawdzony); Secure Boot niesprawdzony.
 - LMusic w katalogu nie da się pobrać: adres wydania AppImage zwraca 404.
 - Wtyczki `crystal-anim` i `crystal-overview` z llwm nie budują się na czystym systemie (brakujące
   zależności nagłówków), więc obraz bierze je z CrystalDE.

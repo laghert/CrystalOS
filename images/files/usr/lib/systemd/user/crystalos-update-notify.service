@@ -1,0 +1,6 @@
+[Unit]
+Description=CrystalOS: powiadomienie o nowej wersji
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/update-notify

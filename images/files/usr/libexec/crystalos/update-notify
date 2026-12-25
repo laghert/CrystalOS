@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# Powiadamia raz o każdej pobranej wersji, która czeka na restart.
+set -euo pipefail
+seen=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos/notified
+version=$(rpm-ostree status --json | python3 -I -c '
+import json, sys
+for d in json.load(sys.stdin)["deployments"]:
+    if d.get("staged"):
+        print(d.get("checksum") or d.get("version", ""))
+')
+[[ -n $version && $version != "$(cat "$seen" 2>/dev/null)" ]] || exit 0
+mkdir -p "$(dirname "$seen")"
+echo "$version" >"$seen"
+choice=$(notify-send --app-name=Quartz --icon=dev.crystalos.Quartz --action=open="Pokaż" --wait \
+    "Nowa wersja systemu jest gotowa" "Zacznie działać po ponownym uruchomieniu.") || exit 0
+[[ $choice != open ]] || exec quartz

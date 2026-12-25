@@ -7,6 +7,7 @@ use crystalos_ui::{Cancel, Event, TaskView, spawn};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 
@@ -43,8 +44,23 @@ fn jobs(catalog: &Catalog, wanted: &Wanted) -> Vec<Job> {
         let Some(app) = catalog.app(id) else { continue };
         let commands = if let Some(f) = &app.flatpak {
             vec![
-                argv(&["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB]),
-                argv(&["flatpak", "install", "--user", "--noninteractive", "--or-update", "flathub", f]),
+                argv(&[
+                    "flatpak",
+                    "remote-add",
+                    "--user",
+                    "--if-not-exists",
+                    "flathub",
+                    FLATHUB,
+                ]),
+                argv(&[
+                    "flatpak",
+                    "install",
+                    "--user",
+                    "--noninteractive",
+                    "--or-update",
+                    "flathub",
+                    f,
+                ]),
             ]
         } else if let Some(url) = &app.appimage {
             // Nazwa pochodzi z wbudowanego katalogu, nie od użytkownika.
@@ -53,7 +69,11 @@ fn jobs(catalog: &Catalog, wanted: &Wanted) -> Vec<Job> {
         } else {
             continue;
         };
-        out.push(Job { id: format!("app:{id}"), title: app.name.clone(), commands });
+        out.push(Job {
+            id: format!("app:{id}"),
+            title: app.name.clone(),
+            commands,
+        });
     }
     for id in &wanted.compat {
         // AppImage nie wymaga niczego do pobrania.
@@ -69,11 +89,15 @@ fn jobs(catalog: &Catalog, wanted: &Wanted) -> Vec<Job> {
 }
 
 fn state_path() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state/crystalos/firstboot.json")
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+        .join(".local/state/crystalos/firstboot.json")
 }
 
 fn load_state() -> State {
-    std::fs::read_to_string(state_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(state_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 fn save_state(s: &State) {
@@ -94,16 +118,57 @@ fn online() -> bool {
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "full")
 }
 
+/// Czy jeszcze czekać na kreator pulpitu. Zapas czasu jest po to, żeby zdążył się otworzyć.
+fn keep_waiting(done: bool, running: bool, waited: Duration) -> bool {
+    !done && (running || waited < Duration::from_secs(20))
+}
+
+/// CrystalDE przy pierwszym logowaniu otwiera własny kreator. Nasze okno pokazujemy dopiero po
+/// nim, żeby nie leżały jedno na drugim.
+fn wait_for_desktop_setup() {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if !desktop.to_lowercase().contains("crystal") {
+        return;
+    }
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let config =
+        std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let done = config.join("crystalde/setup_done");
+    let start = Instant::now();
+    loop {
+        let running = std::process::Command::new("pgrep")
+            .args(["-f", "crystal-control --setup"])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !keep_waiting(done.exists(), running, start.elapsed()) {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 fn main() -> gtk::glib::ExitCode {
     let autostart = std::env::args().any(|a| a == "--autostart");
-    let config = std::env::var("CRYSTALOS_FIRSTBOOT").unwrap_or_else(|_| "/etc/crystalos/firstboot.json".into());
-    let wanted: Wanted = std::fs::read_to_string(&config).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let config = std::env::var("CRYSTALOS_FIRSTBOOT")
+        .unwrap_or_else(|_| "/etc/crystalos/firstboot.json".into());
+    let wanted: Wanted = std::fs::read_to_string(&config)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     let state = load_state();
-    let pending: Vec<Job> = jobs(&Catalog::builtin(), &wanted).into_iter().filter(|j| !state.done.contains(&j.id)).collect();
+    let pending: Vec<Job> = jobs(&Catalog::builtin(), &wanted)
+        .into_iter()
+        .filter(|j| !state.done.contains(&j.id))
+        .collect();
     if pending.is_empty() || (autostart && state.dismissed) {
         return gtk::glib::ExitCode::SUCCESS;
     }
-    let app = adw::Application::builder().application_id("dev.crystalos.FirstBoot").build();
+    if autostart {
+        wait_for_desktop_setup();
+    }
+    let app = adw::Application::builder()
+        .application_id("dev.crystalos.FirstBoot")
+        .build();
     app.connect_startup(|_| crystalos_ui::theme::install(false));
     let pending = Rc::new(pending);
     app.connect_activate(move |app| window(app, pending.clone()));
@@ -113,7 +178,13 @@ fn main() -> gtk::glib::ExitCode {
 fn window(app: &adw::Application, jobs: Rc<Vec<Job>>) {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
-    let win = adw::ApplicationWindow::builder().application(app).title("Dokończ instalację CrystalOS").default_width(640).default_height(560).content(&view).build();
+    let win = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Dokończ instalację CrystalOS")
+        .default_width(640)
+        .default_height(560)
+        .content(&view)
+        .build();
     let cancel = Cancel::default();
     let c = cancel.clone();
     win.connect_close_request(move |_| {
@@ -125,21 +196,46 @@ fn window(app: &adw::Application, jobs: Rc<Vec<Job>>) {
 }
 
 fn pill(label: &str, class: &str) -> gtk::Button {
-    gtk::Button::builder().label(label).css_classes(["pill", class]).halign(gtk::Align::Center).build()
+    gtk::Button::builder()
+        .label(label)
+        .css_classes(["pill", class])
+        .halign(gtk::Align::Center)
+        .build()
 }
 
-fn welcome(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>, cancel: Cancel, problem: Option<&str>) {
+fn welcome(
+    view: &adw::ToolbarView,
+    win: &adw::ApplicationWindow,
+    jobs: Rc<Vec<Job>>,
+    cancel: Cancel,
+    problem: Option<&str>,
+) {
     let buttons = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let start = pill(if problem.is_some() { "Spróbuj ponownie" } else { "Pobierz teraz" }, "suggested-action");
+    let start = pill(
+        if problem.is_some() {
+            "Spróbuj ponownie"
+        } else {
+            "Pobierz teraz"
+        },
+        "suggested-action",
+    );
     let later = pill("Później", "flat");
     let never = pill("Nie przypominaj", "flat");
     for b in [&start, &later, &never] {
         buttons.append(b);
     }
     let names: Vec<&str> = jobs.iter().map(|j| j.title.as_str()).collect();
-    let description = format!("{}{}", problem.map(|p| format!("{p}\n\n")).unwrap_or_default(), names.join(", "));
+    let description = format!(
+        "{}{}",
+        problem.map(|p| format!("{p}\n\n")).unwrap_or_default(),
+        names.join(", ")
+    );
     let status = adw::StatusPage::builder()
-        .icon_name(if problem.is_some() { "network-offline-symbolic" } else { "folder-download-symbolic" })
+        .icon_name(if problem.is_some() {
+            "network-offline-symbolic"
+        } else {
+            "folder-download-symbolic"
+        })
         .title("Zostało kilka rzeczy do pobrania")
         .description(gtk::glib::markup_escape_text(&description))
         .child(&buttons)
@@ -159,7 +255,13 @@ fn welcome(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<J
         if online() {
             run(&view, &win, jobs.clone(), cancel.clone());
         } else {
-            welcome(&view, &win, jobs.clone(), cancel.clone(), Some("Brak internetu. Połącz się z siecią i spróbuj ponownie."));
+            welcome(
+                &view,
+                &win,
+                jobs.clone(),
+                cancel.clone(),
+                Some("Brak internetu. Połącz się z siecią i spróbuj ponownie."),
+            );
         }
     });
 }
@@ -168,7 +270,11 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
     let progress = TaskView::new();
     let skip = pill("Pomiń na razie", "flat");
     progress.root.append(&skip);
-    let clamp = adw::Clamp::builder().child(&progress.root).margin_start(16).margin_end(16).build();
+    let clamp = adw::Clamp::builder()
+        .child(&progress.root)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
     view.set_content(Some(&clamp));
     let w = win.clone();
     skip.connect_clicked(move |_| w.close());
@@ -176,7 +282,10 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
     gtk::glib::spawn_future_local(async move {
         let mut failed = Vec::new();
         for (i, job) in jobs.iter().enumerate() {
-            progress.set_step(&format!("{} ({} z {})", job.title, i + 1, jobs.len()), i as f64 / jobs.len() as f64);
+            progress.set_step(
+                &format!("{} ({} z {})", job.title, i + 1, jobs.len()),
+                i as f64 / jobs.len() as f64,
+            );
             let mut ok = true;
             for command in &job.commands {
                 let rx = spawn(command, None, &cancel);
@@ -209,9 +318,21 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
             let close = pill("Zamknij", "suggested-action");
             let w = win.clone();
             close.connect_clicked(move |_| w.close());
-            view.set_content(Some(&adw::StatusPage::builder().icon_name("object-select-symbolic").title("Wszystko gotowe").child(&close).build()));
+            view.set_content(Some(
+                &adw::StatusPage::builder()
+                    .icon_name("object-select-symbolic")
+                    .title("Wszystko gotowe")
+                    .child(&close)
+                    .build(),
+            ));
         } else {
-            welcome(&view, &win, Rc::new(failed), cancel, Some("Części rzeczy nie udało się pobrać."));
+            welcome(
+                &view,
+                &win,
+                Rc::new(failed),
+                cancel,
+                Some("Części rzeczy nie udało się pobrać."),
+            );
         }
     });
 }
@@ -219,6 +340,15 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waits_for_the_desktop_wizard() {
+        let s = Duration::from_secs;
+        assert!(keep_waiting(false, false, s(5)));
+        assert!(keep_waiting(false, true, s(600)));
+        assert!(!keep_waiting(false, false, s(21)));
+        assert!(!keep_waiting(true, true, s(0)));
+    }
 
     #[test]
     fn every_catalog_choice_maps_to_a_job() {

@@ -2,3 +2,4 @@ bubblewrap ddcutil fd-find grim kde-connect kvantum libcanberra-gtk3 libdisplay-
 libliftoff playerctl power-profiles-daemon qt6ct ripgrep sddm slurp sqlite swayidle tesseract
 tesseract-langpack-pol wf-recorder wl-clipboard wlr-randr wlsunset xdg-desktop-portal-wlr
 xcb-util-errors zbar zip
+accountsservice gnome-disk-utility gnome-keyring gnome-keyring-pam orca

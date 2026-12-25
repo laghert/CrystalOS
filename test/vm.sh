@@ -64,6 +64,7 @@ sync_sources() {
 #   pc      NVMe, sieć Intel, dźwięk HDA, dwa monitory, instalator na pendrivie USB 3
 #   old     2 rdzenie bez AVX (Nehalem), 4 GB RAM, talerzowy dysk SATA (ok. 100 operacji/s)
 #   secure  jak pc, z firmware obsługującym Secure Boot
+#   bios    jak virt, ale bez UEFI (stary komputer)
 # shellcheck disable=SC2054 # przecinki należą do argumentów QEMU
 target() { # z_iso
     local hw=${HW:-virt} code=OVMF_CODE.4m.fd
@@ -73,7 +74,7 @@ target() { # z_iso
     local cpu=(-cpu host -smp 4 -m "${TARGET_MEM:-6G}") net=virtio
     local dev=(-device virtio-blk-pci,drive=hd,bootindex=1) usb=0
     case $hw in
-        virt) ;;
+        virt | bios) ;;
         pc | secure)
             [[ $hw == secure ]] && code=OVMF_CODE.secboot.4m.fd
             dev=(-device nvme,drive=hd,serial=crystal-nvme,bootindex=1 -device secondary-vga,id=ekran2,xres=1920,yres=1080
@@ -93,10 +94,12 @@ target() { # z_iso
             cd=(-drive "$iso" -device ide-cd,drive=cd,bootindex=0)
         fi
     fi
+    local firmware=(-drive "if=pflash,format=raw,readonly=on,file=$OVMF/$code"
+        -drive "if=pflash,format=raw,file=$W/target-vars.fd")
+    [[ $hw != bios ]] || firmware=()
     qemu-system-x86_64 -enable-kvm -machine q35,smm=on "${cpu[@]}" \
         -global ICH9-LPC.disable_s3=0 -global driver=cfi.pflash01,property=secure,value="$([[ $hw == secure ]] && echo on || echo off)" \
-        -drive "if=pflash,format=raw,readonly=on,file=$OVMF/$code" \
-        -drive "if=pflash,format=raw,file=$W/target-vars.fd" \
+        "${firmware[@]}" \
         -drive "$disk" "${dev[@]}" \
         -nic "user,model=$net" -device VGA,id=ekran1,xres=1280,yres=800 -device qemu-xhci,id=xhci "${cd[@]}" \
         -device usb-tablet,bus=xhci.0 -device usb-kbd,bus=xhci.0 \

@@ -73,6 +73,8 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
         Disk::Auto { device, .. } => {
             prep.push(run(&["wipefs", "--all", "--force", device]));
             prep.push(run(&["sgdisk", "--zap-all", device]));
+            // Mała partycja na GRUB-a dla komputerów bez UEFI; numer 4, żeby reszta się nie przesunęła.
+            prep.push(run(&["sgdisk", "-n4:0:+1M", "-t4:ef02", "-c4:bios", device]));
             prep.push(run(&[
                 "sgdisk",
                 "-n1:0:+1G", "-t1:ef00", "-c1:EFI",
