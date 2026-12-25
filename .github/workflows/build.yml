@@ -26,7 +26,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: |
-          shellcheck -x test/vm.sh test/session.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
+          shellcheck -x test/vm.sh test/session.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/libexec/crystalos/broadcom-wl images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
           test/session.sh
         env:
           LANG: C.UTF-8 # bez tego shellcheck wywala się na polskich znakach
@@ -38,7 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         desktop: [crystalde] # gnome, kde i xfce po sprawdzeniu pierwszego
-        flavor: [final] # nvidia później
+        flavor: [final, nvidia] # nvidia: GTX 16xx, RTX i nowsze
     env:
       TAG: ${{ matrix.desktop }}${{ matrix.flavor == 'nvidia' && '-nvidia' || '' }}
     steps:

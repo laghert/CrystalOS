@@ -17,6 +17,16 @@ printf 'timeout=20\nretries=10\nfastestmirror=True\n' >>/etc/dnf/dnf.conf
 dnf -y install --setopt=install_weak_deps=False "${power[@]}" \
     $(cat /ctx/build/packages-common /ctx/build/packages-"$desktop")
 
+# wl: tylko gdy moduł pasuje do jądra obrazu, inaczej dnf ściągnąłby drugie jądro.
+kernel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)
+if compgen -G "/ctx/akmods/kmods/kmod-wl-$kernel-*.rpm" >/dev/null; then
+    dnf -y install --setopt=install_weak_deps=False /ctx/akmods/common/broadcom-wl-*.rpm /ctx/akmods/kmods/kmod-wl-"$kernel"-*.rpm
+    # Paczka blokuje też brcmfmac i brcmsmac, na których działa większość kart Broadcom.
+    rm -f /usr/lib/modprobe.d/broadcom-wl-blacklist.conf /usr/lib/dracut/dracut.conf.d/20-wl.conf
+else
+    echo "UWAGA: brak sterownika wl dla jądra $kernel" >&2
+fi
+
 cp -a /out/. /
 if [[ $desktop != crystalde ]]; then
     # Aplikacje L* zostają wszędzie; powłoka CrystalDE tylko w swoim wariancie.

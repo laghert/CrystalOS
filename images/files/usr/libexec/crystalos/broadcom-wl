@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# Ładuje zamknięty sterownik „wl”. Wołane z udev tylko dla układów, które go wymagają, bo wl
+# gryzie się ze sterownikami jądra obsługującymi pozostałe karty Broadcom.
+modprobe -r b43 brcmsmac bcma ssb 2>/dev/null
+exec modprobe wl
