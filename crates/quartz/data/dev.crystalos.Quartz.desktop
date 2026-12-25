@@ -5,6 +5,19 @@ GenericName=Aktualizacje i naprawa
 Comment=Aktualizacje, sterowniki i naprawa systemu
 Exec=quartz
 Icon=dev.crystalos.Quartz
-Categories=System;Settings;
+Categories=System;
 Keywords=aktualizacja;update;sterowniki;naprawa;system;firmware;
 StartupWMClass=dev.crystalos.Quartz
+Actions=update-system;update-apps;check;
+
+[Desktop Action update-system]
+Name=Aktualizuj system
+Exec=quartz update-system
+
+[Desktop Action update-apps]
+Name=Aktualizuj programy
+Exec=quartz update-apps
+
+[Desktop Action check]
+Name=Sprawdź i napraw system
+Exec=quartz check

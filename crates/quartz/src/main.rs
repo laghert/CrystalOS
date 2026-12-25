@@ -18,15 +18,15 @@ struct Win {
 }
 
 fn main() -> gtk::glib::ExitCode {
+    // Argument pochodzi z akcji wpisu .desktop (wyszukiwarka, dock). Osobna instancja, żeby
+    // działał także przy już otwartym oknie.
+    let request = std::env::args().nth(1);
     let app = adw::Application::builder()
         .application_id("dev.crystalos.Quartz")
+        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|_| theme::install(false));
-    app.connect_activate(|app| {
-        if let Some(window) = app.active_window() {
-            window.present();
-            return;
-        }
+    app.connect_activate(move |app| {
         let nav = adw::NavigationView::new();
         let window = adw::ApplicationWindow::builder()
             .application(app)
@@ -40,8 +40,14 @@ fn main() -> gtk::glib::ExitCode {
         let win = Rc::new(Win { window, nav });
         win.nav.add(&home(&win));
         win.window.present();
+        match request.as_deref() {
+            Some("update-system") => run(&win, "Aktualizowanie systemu", &[helper("upgrade")]),
+            Some("update-apps") => run(&win, "Aktualizowanie programów", &app_updates()),
+            Some("check") => run(&win, "Sprawdzanie systemu", &[argv(&[HEALTH])]),
+            _ => {}
+        }
     });
-    app.run()
+    app.run_with_args::<&str>(&[])
 }
 
 fn page(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
@@ -221,12 +227,16 @@ fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         &r,
         "Aktualizuj",
         "Aktualizowanie programów",
-        vec![
-            argv(&["flatpak", "update", "--noninteractive"]),
-            argv(&["amethyst", "update"]),
-        ],
+        app_updates(),
     );
     group
+}
+
+fn app_updates() -> Vec<Vec<String>> {
+    vec![
+        argv(&["flatpak", "update", "--noninteractive"]),
+        argv(&["amethyst", "update"]),
+    ]
 }
 
 fn hardware_group(win: &Rc<Win>) -> adw::PreferencesGroup {
