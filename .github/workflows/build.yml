@@ -77,7 +77,9 @@ jobs:
       - name: ISO
         run: |
           mkdir -p output
-          sudo podman run --rm --privileged --security-opt label=disable --security-opt apparmor=unconfined \
+          # Ubuntu odbiera bwrap (używa go osbuild) prawo montowania; to jednorazowa maszyna CI.
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
+          sudo podman run --rm --privileged \
             -v /var/lib/containers/storage:/var/lib/containers/storage -v "$PWD/output:/output" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build --output-dir /output --bootc-ref localhost/crystalos-installer --bootc-default-fs ext4 bootc-generic-iso
