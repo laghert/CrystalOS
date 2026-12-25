@@ -9,9 +9,25 @@ COPY crates /src/crates
 COPY data /src/data
 RUN cd /src && cargo build --release --locked -p crystal-installer -p crystal-install-backend
 
+# Sterownik Wi-Fi Broadcom „wl” dla jądra instalatora: bez niego na części laptopów nie ma sieci,
+# więc nie da się niczego pobrać.
+FROM quay.io/fedora/fedora-bootc:${FEDORA} AS wl
+RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
+    dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
+        https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm && \
+    dnf -y install --setopt=install_weak_deps=False akmod-wl kernel-devel-$kver && \
+    akmods --force --kernels $kver && \
+    mkdir -p /out && cp "$(modinfo -k $kver -n wl)" /out/
+
 FROM quay.io/fedora/fedora-bootc:${FEDORA}
 ARG TEST=0
 COPY --from=builder /src/target/release/crystal-installer /src/target/release/crystal-install-backend /usr/bin/
 COPY iso/files /
+COPY --from=wl /out /tmp/wl
+RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
+    install -Dm644 -t /usr/lib/modules/$kver/extra /tmp/wl/* && depmod $kver && rm -rf /tmp/wl
+COPY images/files/usr/lib/udev/rules.d/81-crystalos-broadcom.rules /usr/lib/udev/rules.d/
+COPY images/files/usr/lib/modprobe.d/crystalos-wl.conf /usr/lib/modprobe.d/
+COPY images/files/usr/libexec/crystalos/broadcom-wl /usr/libexec/crystalos/
 COPY iso/build.sh iso/packages /ctx/
 RUN TEST=${TEST} bash /ctx/build.sh && rm -rf /ctx

@@ -97,11 +97,11 @@ impl Device {
     /// Co użytkownik powinien wiedzieć o tym urządzeniu.
     pub fn advice(&self) -> Option<&'static str> {
         match (self.class, self.vendor, self.driver.as_deref()) {
-            (Class::Graphics, 0x10de, Some("nouveau")) => {
+            (Class::Graphics, 0x10de, Some("nouveau")) if self.product >= 0x1e00 => {
                 Some("Działa otwarty sterownik. Do gier lepszy jest sterownik NVIDIA.")
             }
             (Class::Network, 0x14e4, None) => Some(
-                "Ta karta Broadcom wymaga sterownika „wl”, którego CrystalOS jeszcze nie ma. Użyj kabla albo adaptera USB.",
+                "Ta karta Broadcom nie ma sterownika. Wyłącz Secure Boot w ustawieniach komputera albo użyj kabla lub adaptera USB.",
             ),
             (_, _, None) => Some("Brak sterownika: urządzenie nie będzie działać."),
             _ => None,
@@ -182,7 +182,7 @@ mod tests {
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join("class"), class).unwrap();
             std::fs::write(d.join("vendor"), vendor).unwrap();
-            std::fs::write(d.join("device"), "0x0001\n").unwrap();
+            std::fs::write(d.join("device"), "0x2204\n").unwrap();
             if let Some(n) = driver {
                 std::os::unix::fs::symlink(format!("/sys/bus/pci/drivers/{n}"), d.join("driver"))
                     .unwrap();

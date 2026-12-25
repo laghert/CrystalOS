@@ -1,0 +1,2 @@
+# Układy Broadcom, którym jądro nie daje sterownika: BCM4360, 4352, 43142, 43227, 43228.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTR{device}=="0x43a0|0x43b1|0x4365|0x4358|0x4359", RUN+="/usr/libexec/crystalos/broadcom-wl"

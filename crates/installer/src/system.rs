@@ -92,11 +92,19 @@ pub fn online() -> bool {
     output(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).trim() == "full"
 }
 
+/// Otwarte moduły NVIDII obsługują układy od Turinga (GTX 16xx, RTX) w górę; starsze zostają na
+/// nouveau.
+fn supported_nvidia(vendor: &str, class: &str, device: &str) -> bool {
+    vendor == "0x10de"
+        && class.starts_with("0x03")
+        && u16::from_str_radix(device.trim_start_matches("0x"), 16).is_ok_and(|id| id >= 0x1e00)
+}
+
 pub fn has_nvidia() -> bool {
     let Ok(dir) = std::fs::read_dir("/sys/bus/pci/devices") else { return false };
     dir.flatten().any(|d| {
         let read = |f: &str| std::fs::read_to_string(d.path().join(f)).unwrap_or_default();
-        read("vendor").trim() == "0x10de" && read("class").starts_with("0x03")
+        supported_nvidia(read("vendor").trim(), &read("class"), read("device").trim())
     })
 }
 
@@ -156,5 +164,16 @@ mod tests {
     #[test]
     fn terse_escapes() {
         assert_eq!(super::split_terse(r"*:70:WPA2:Dom\:5GHz"), ["*", "70", "WPA2", "Dom:5GHz"]);
+    }
+}
+
+#[cfg(test)]
+mod nvidia_tests {
+    #[test]
+    fn only_turing_and_newer_get_the_driver() {
+        let gpu = |device| super::supported_nvidia("0x10de", "0x030000", device);
+        assert!(gpu("0x2204") && gpu("0x1f82") && gpu("0x1e02"));
+        assert!(!gpu("0x1c82") && !gpu("0x1d81") && !gpu(""));
+        assert!(!super::supported_nvidia("0x10de", "0x040300", "0x2204"));
     }
 }

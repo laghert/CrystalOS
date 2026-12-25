@@ -20,11 +20,15 @@ COPY data /src/CrystalOS/data
 RUN --mount=type=cache,target=/var/cache/cargo --mount=type=cache,target=/var/cache/target \
     bash /ctx/build/build-apps.sh
 
+# Sterownik Wi-Fi Broadcom „wl” zbudowany przez Universal Blue.
+FROM ghcr.io/ublue-os/akmods:main-${FEDORA} AS akmods
+
 FROM ghcr.io/ublue-os/base-main:${FEDORA} AS system
 ARG DESKTOP
 COPY images/build /ctx/build
 COPY images/files /ctx/files
 COPY --from=builder /out /out
+COPY --from=akmods /rpms /ctx/akmods
 RUN bash /ctx/build/image.sh "${DESKTOP}" && rm -rf /ctx /out
 ARG VERSION=lokalna
 LABEL org.opencontainers.image.title="CrystalOS" org.opencontainers.image.version="${VERSION}" containers.bootc=1
