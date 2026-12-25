@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Quartz
+GenericName=Aktualizacje i naprawa
+Comment=Aktualizacje, sterowniki i naprawa systemu
+Exec=quartz
+Icon=dev.crystalos.Quartz
+Categories=System;Settings;
+Keywords=aktualizacja;update;sterowniki;naprawa;system;firmware;
+StartupWMClass=dev.crystalos.Quartz

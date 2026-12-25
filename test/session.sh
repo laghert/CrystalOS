@@ -7,6 +7,7 @@ trap 'rm -rf "$T"' EXIT
 export HOME=$T XDG_CONFIG_HOME=$T/config XDG_STATE_HOME=$T/state
 mkdir -p "$T/config/crystalde"
 echo zepsute >"$T/config/crystalde/wayfire.ini"
+# shellcheck disable=SC2016 # zmienne rozwija dopiero udawana sesja
 printf '#!/bin/sh\necho "safe=${CRYSTAL_SAFE_MODE:-0}" >>"%s/log"\nexit ${CODE:-0}\n' "$T" >"$T/fake"
 chmod +x "$T/fake"
 export CRYSTALOS_SESSION_COMMAND=$T/fake
