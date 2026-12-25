@@ -1,4 +1,4 @@
-libnotify skopeo greenboot yyjson NetworkManager-wifi adwaita-icon-theme bluez brightnessctl bsdtar btrfs-progs distrobox flatpak fuse fuse-libs
+7zip libnotify skopeo greenboot yyjson NetworkManager-wifi adwaita-icon-theme bluez brightnessctl bsdtar btrfs-progs distrobox flatpak fuse fuse-libs
 gnome-text-editor google-noto-color-emoji-fonts google-noto-sans-fonts gtk4 gtk4-layer-shell libadwaita
 libseat loupe papers rsms-inter-fonts steam-devices mpv-libs pipewire-pulseaudio podman wireplumber xdg-desktop-portal xdg-desktop-portal-gtk
 xorg-x11-server-Xwayland
