@@ -77,7 +77,7 @@ jobs:
       - name: ISO
         run: |
           mkdir -p output
-          sudo podman run --rm --privileged \
+          sudo podman run --rm --privileged --security-opt label=disable --security-opt apparmor=unconfined \
             -v /var/lib/containers/storage:/var/lib/containers/storage -v "$PWD/output:/output" \
             ghcr.io/osbuild/image-builder-cli:latest \
             build --output-dir /output --bootc-ref localhost/crystalos-installer --bootc-default-fs ext4 bootc-generic-iso
