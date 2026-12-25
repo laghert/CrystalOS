@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Środowisko sesji CrystalOS
+Exec=/usr/libexec/crystalos/session-env
+OnlyShowIn=CrystalDE;
+NoDisplay=true

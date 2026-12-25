@@ -1,0 +1,9 @@
+[Unit]
+Description=Migawka katalogów domowych
+RequiresMountsFor=/var/home
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/home-snapshot
+Nice=19
+IOSchedulingClass=idle

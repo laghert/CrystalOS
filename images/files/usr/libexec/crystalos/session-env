@@ -1,0 +1,6 @@
+#!/bin/sh
+# CrystalDE nie przekazuje środowiska do systemd ani nie aktywuje graphical-session.target.
+# Bez tego nie startuje xdg-desktop-portal, a aplikacje uruchamiane przez D-Bus nie widzą ekranu.
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+systemctl --user reset-failed 'xdg-desktop-portal*' 2>/dev/null
+systemctl --user start crystalos-session.target

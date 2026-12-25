@@ -1,0 +1,86 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1" # tygodniowe poprawki bezpieczeństwa z bazy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # podpis obrazów (Sigstore)
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/crystalos
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf -y install git cargo rust clippy gcc gtk4-devel libadwaita-devel pkgconf-pkg-config ShellCheck
+      - uses: actions/checkout@v5
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: shellcheck -x test/vm.sh images/build/*.sh iso/build.sh
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [crystalde] # gnome, kde i xfce po sprawdzeniu pierwszego
+        flavor: [final] # nvidia później
+    env:
+      TAG: ${{ matrix.desktop }}${{ matrix.flavor == 'nvidia' && '-nvidia' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Zwolnij miejsce
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - name: Buduj
+        env:
+          # Token z prawem odczytu prywatnego CrystalDE (fine-grained, contents: read).
+          SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
+        run: |
+          sudo --preserve-env=SOURCES_TOKEN podman build -f images/Containerfile \
+            --secret id=github_token,env=SOURCES_TOKEN \
+            --target "${{ matrix.flavor }}" --build-arg DESKTOP="${{ matrix.desktop }}" \
+            --build-arg VERSION="45.$(date +%Y%m%d)" \
+            -t "$IMAGE:$TAG" .
+      - name: Opublikuj
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman push --digestfile digest "$IMAGE:$TAG"
+          # Wersja z datą pozwala wrócić do konkretnego dnia.
+          sudo podman push "$IMAGE:$TAG" "$IMAGE:$TAG-$(date +%Y%m%d)"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - uses: sigstore/cosign-installer@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - name: Podpisz
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: cosign sign --yes "$IMAGE@$(cat digest)"
+
+  iso:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Kontener instalatora
+        run: sudo podman build --cap-add sys_admin --security-opt label=disable -f iso/Containerfile -t localhost/crystalos-installer .
+      - name: ISO
+        run: |
+          mkdir -p output
+          sudo podman run --rm --privileged \
+            -v /var/lib/containers/storage:/var/lib/containers/storage -v "$PWD/output:/output" \
+            ghcr.io/osbuild/image-builder-cli:latest \
+            build --output-dir /output --bootc-ref localhost/crystalos-installer --bootc-default-fs ext4 bootc-generic-iso
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crystalos-iso
+          path: output/**/*.iso
+          compression-level: 0

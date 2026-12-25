@@ -1,0 +1,10 @@
+[Unit]
+Description=Codzienna migawka katalogów domowych
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target

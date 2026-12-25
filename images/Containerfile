@@ -1,0 +1,42 @@
+# Obrazy CrystalOS (bootc). Warianty: --build-arg DESKTOP=crystalde|gnome|kde|xfce
+# oraz --target nvidia. Kontekst budowania to katalog główny repozytorium.
+ARG FEDORA=45
+ARG DESKTOP=crystalde
+
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS builder
+# Kolejność warstw: zależności i źródła zostają w cache, gdy zmienia się tylko skrypt budujący.
+COPY images/build/packages-build /ctx/build/
+RUN dnf -y install --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=20 --setopt=fastestmirror=True \
+    $(cat /ctx/build/packages-build)
+COPY images/build/fetch-sources.sh /ctx/build/
+COPY images/sources.lock /ctx/sources.lock
+# Zmiana lokalnych archiwów musi unieważnić cache pobierania.
+ARG SOURCES_STAMP=0
+RUN --mount=type=secret,id=github_token,required=false bash /ctx/build/fetch-sources.sh
+COPY images/build/build-apps.sh /ctx/build/
+COPY Cargo.toml Cargo.lock /src/CrystalOS/
+COPY crates /src/CrystalOS/crates
+COPY data /src/CrystalOS/data
+RUN --mount=type=cache,target=/var/cache/cargo --mount=type=cache,target=/var/cache/target \
+    bash /ctx/build/build-apps.sh
+
+FROM ghcr.io/ublue-os/base-main:${FEDORA} AS system
+ARG DESKTOP
+COPY images/build /ctx/build
+COPY images/files /ctx/files
+COPY --from=builder /out /out
+RUN bash /ctx/build/image.sh "${DESKTOP}" && rm -rf /ctx /out
+ARG VERSION=lokalna
+LABEL org.opencontainers.image.title="CrystalOS" org.opencontainers.image.version="${VERSION}" containers.bootc=1
+
+# Wariant ze sterownikami NVIDIA (moduły budowane przez Universal Blue dla tego samego jądra).
+FROM ghcr.io/ublue-os/akmods-nvidia-open:main-${FEDORA} AS akmods-nvidia
+FROM system AS nvidia
+COPY --from=akmods-nvidia /rpms /tmp/akmods-rpms
+RUN find /tmp/akmods-rpms -name '*.rpm' && \
+    dnf -y install /tmp/akmods-rpms/ublue-os/*.rpm /tmp/akmods-rpms/kmods/*.rpm && \
+    dnf -y install nvidia-driver nvidia-driver-libs && \
+    dnf clean all && rm -rf /tmp/akmods-rpms /var/cache/* /var/log/*
+
+FROM system AS final
+RUN bootc container lint || true

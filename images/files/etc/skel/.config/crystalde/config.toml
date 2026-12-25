@@ -1,0 +1,5 @@
+[general]
+terminal = "lterm.desktop"
+
+[dock]
+pinned = ["dev.crystalde.LFiles.desktop", "org.mozilla.firefox.desktop", "lterm.desktop", "lstore.desktop", "dev.crystalde.Settings.desktop"]

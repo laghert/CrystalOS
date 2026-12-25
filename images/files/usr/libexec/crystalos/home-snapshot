@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Codzienna migawka katalogów domowych w /var/home/.snapshots. Zostawia 7 ostatnich.
+# To ochrona przed skasowaniem pliku, nie przed awarią dysku.
+set -euo pipefail
+home=/var/home dir=/var/home/.snapshots
+# Tylko gdy /var/home jest osobnym subwolumenem Btrfs (i-węzeł 256).
+[[ $(stat -f -c %T $home) == btrfs && $(stat -c %i $home) == 256 ]] || exit 0
+mkdir -p $dir
+# Migawka zawiera pliki wszystkich kont, ale zachowuje ich prawa dostępu.
+chmod 755 $dir
+btrfs -q subvolume snapshot -r $home "$dir/$(date +%Y-%m-%d_%H%M%S)"
+mapfile -t old < <(find $dir -mindepth 1 -maxdepth 1 -name '20*' | sort | head -n -7)
+for s in "${old[@]}"; do btrfs -q subvolume delete "$s"; done

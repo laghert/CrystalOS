@@ -1,0 +1,17 @@
+# Instalator CrystalOS: minimalne środowisko, które uruchamia tylko instalator.
+# TEST=1 dodaje konsolę szeregową i lustro rejestru. Nigdy nie publikuj takiego obrazu.
+ARG FEDORA=45
+
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS builder
+RUN dnf -y install --setopt=install_weak_deps=False cargo rust gcc gtk4-devel libadwaita-devel pkgconf-pkg-config
+COPY Cargo.toml Cargo.lock /src/
+COPY crates /src/crates
+COPY data /src/data
+RUN cd /src && cargo build --release --locked -p crystal-installer -p crystal-install-backend
+
+FROM quay.io/fedora/fedora-bootc:${FEDORA}
+ARG TEST=0
+COPY --from=builder /src/target/release/crystal-installer /src/target/release/crystal-install-backend /usr/bin/
+COPY iso/files /
+COPY iso/build.sh iso/packages /ctx/
+RUN TEST=${TEST} bash /ctx/build.sh && rm -rf /ctx

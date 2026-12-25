@@ -1,0 +1,16 @@
+.crystal-title { font-size: 28px; font-weight: 800; letter-spacing: -0.4px; }
+.crystal-brand { font-size: 20px; font-weight: 800; }
+.crystal-side { background: @sidebar_bg_color; border-right: 1px solid alpha(currentColor, 0.09); padding: 28px 16px 20px 16px; }
+.crystal-step { padding: 9px 12px; border-radius: 10px; font-size: 13px; color: alpha(currentColor, 0.55); }
+.crystal-step.done { color: alpha(currentColor, 0.85); }
+.crystal-step.current { background: alpha(currentColor, 0.09); color: currentColor; font-weight: 700; }
+.crystal-step.done image { color: var(--accent-color); }
+.crystal-nav { border-top: 1px solid alpha(currentColor, 0.09); padding: 14px 24px; }
+.crystal-nav button { min-width: 96px; min-height: 26px; border-radius: 14px; }
+list.boxed-list, list.boxed-list > row:only-child { border-radius: 14px; }
+.crystal-choice { padding: 18px; border-radius: 14px; border: 1px solid alpha(currentColor, 0.09); background: @card_bg_color; font-weight: normal; }
+.crystal-choice:checked { border-color: @accent_bg_color; background: alpha(@accent_bg_color, 0.16); }
+.crystal-drop { padding: 26px; border-radius: 22px; border: 2px dashed alpha(currentColor, 0.22); }
+.crystal-drop:drop(active) { border-color: @accent_bg_color; background: alpha(@accent_bg_color, 0.14); box-shadow: none; }
+.crystal-danger { padding: 14px 16px; border-radius: 14px; background: alpha(@error_bg_color, 0.16); }
+progressbar.crystal-progress > trough, progressbar.crystal-progress > trough > progress { min-height: 8px; border-radius: 99px; }

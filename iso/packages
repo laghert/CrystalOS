@@ -1,0 +1,6 @@
+NetworkManager-wifi NetworkManager-tui adwaita-icon-theme amd-gpu-firmware atheros-firmware
+brcmfmac-firmware btrfs-progs cage cryptsetup dosfstools dracut-live e2fsprogs gdisk
+gnome-disk-utility google-noto-sans-fonts grub2-efi-x64-cdboot gtk4 intel-gpu-firmware
+isomd5sum iwlwifi-dvm-firmware iwlwifi-mld-firmware iwlwifi-mvm-firmware libadwaita
+mesa-dri-drivers mesa-vulkan-drivers mt7xxx-firmware nvidia-gpu-firmware openssl podman
+polkit rsms-inter-fonts realtek-firmware squashfs-tools udisks2 wpa_supplicant xfsprogs xorriso

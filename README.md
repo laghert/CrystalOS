@@ -1,0 +1,72 @@
+# CrystalOS
+
+System dla początkujących na Fedorze 45 w modelu atomic (`bootc`), z CrystalDE jako domyślnym
+pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
+
+## Struktura
+
+- `data/catalog.toml` — środowiska, sterowniki, moduły zgodności, aplikacje i szacowane rozmiary.
+- `crates/core` — model, kalkulator rozmiaru, plan instalacji.
+- `crates/installer` — pełnoekranowy instalator (GTK4 + libadwaita).
+- `crates/backend` — wykonawca planu (jedyna część z uprawnieniami root).
+- `crates/firstboot` — pobieranie aplikacji i kontenerów po pierwszym logowaniu.
+- `amethyst` (osobne repozytorium `~/Projects/Amethyst`) — `.deb`, `.rpm`, AppImage, `.exe`/`.msi`, AUR i wspólny rejestr.
+- `images` — `Containerfile` wariantów `crystalde`, `gnome`, `kde`, `xfce` (+ `-nvidia`).
+- `iso` — kontener instalatora (`cage` + instalator).
+- `test` — maszyny wirtualne i zrzuty ekranu.
+
+## Praca lokalna (nic nie zmienia na komputerze)
+
+```bash
+cargo test
+cargo run -p crystal-installer            # „tryb na sucho”
+cargo build && test/screenshots.sh out    # zrzuty ekranu (wayfire headless + grim)
+```
+
+Instalator kasuje dyski tylko z `--live`, które ustawia wyłącznie ISO. Backend bez `--execute`
+tylko wypisuje plan.
+
+## Pełny test w maszynach wirtualnych (bez roota i bez podmana na hoście)
+
+```bash
+# raz: obraz Fedora-Cloud-Base-Generic-45 (qcow2) do ~/.cache/crystalos-vm/
+test/vm.sh builder
+test/vm.sh sync
+test/vm.sh ssh /root/CrystalOS/test/build-image.sh crystalde
+test/vm.sh ssh podman push --tls-verify=false localhost/crystalos:crystalde localhost:5000/crystalos:crystalde
+test/vm.sh ssh /root/CrystalOS/test/build-iso.sh
+```
+
+Testowe ISO (`TEST=1`) ma konsolę root na porcie szeregowym i pobiera obraz z lokalnego
+rejestru. **Nie wolno go publikować.**
+
+## Stan testów (2026-12-24, maszyna wirtualna, renderowanie programowe)
+
+Sprawdzone dla wariantu `crystalde`: start ISO do instalatora, pełna instalacja na cały dysk bez
+szyfrowania, start systemu z autologowaniem, pobranie Firefoksa po pierwszym logowaniu, LFiles,
+LTerm, instalacja i usunięcie `.deb` przez App Handler.
+
+Niesprawdzone: warianty `gnome`, `kde`, `xfce`, `-nvidia`; LUKS; partycjonowanie ręczne; Wi-Fi;
+`.rpm`, AUR, AppImage i `.exe`/`.msi`; prawdziwy sprzęt; workflow CI.
+
+## Przed pierwszym buildem w CI
+
+1. Zacommituj i wypchnij zmiany w `CrystalDE`: obecne commity się nie kompilują bez
+   niezacommitowanych plików. Potem zaktualizuj hash w `images/sources.lock`.
+2. Dodaj sekret `SOURCES_TOKEN` (odczyt prywatnego `CrystalDE`).
+3. Po wypchnięciu `install.sh` można usunąć łatkę na `CRYSTAL_SYSTEM_PREFIX` z `build-apps.sh`.
+
+## Znane ograniczenia
+
+- UEFI; Secure Boot niesprawdzony.
+- LMusic w katalogu nie da się pobrać: adres wydania AppImage zwraca 404.
+- Wtyczki `crystal-anim` i `crystal-overview` z llwm nie budują się na czystym systemie (brakujące
+  zależności nagłówków), więc obraz bierze je z CrystalDE.
+- CrystalDE nie aktywuje `graphical-session.target`; robi to za nią
+  `/usr/libexec/crystalos/session-env`.
+- Partycja systemowa musi być Btrfs; ext4/xfs tylko dla katalogu domowego.
+- Aplikacje i kontenery pobierają się po pierwszym logowaniu, nie w instalatorze.
+- W instalatorze układ klawiatury przełącza się Alt+Shift (pl, us, de, ua).
+- Rozmiary w instalatorze to szacunki.
+- Kontenery Distrobox nie są piaskownicą: program ma dostęp do katalogu domowego.
+- Warianty `-nvidia` nie były testowane na karcie NVIDIA.

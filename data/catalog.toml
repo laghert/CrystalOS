@@ -1,0 +1,190 @@
+# Katalog CrystalOS. Rozmiary w MB to szacunki (download = z sieci, disk = na dysku).
+[base]
+download = 2600
+disk = 7200
+
+[[desktop]]
+id = "crystalde"
+name = "CrystalDE"
+summary = "Domyślne, szklane środowisko CrystalOS"
+download = 250
+disk = 800
+display_manager = "sddm"
+
+[[desktop]]
+id = "gnome"
+name = "GNOME"
+summary = "Prosty i nowoczesny"
+download = 700
+disk = 2100
+display_manager = "gdm"
+
+[[desktop]]
+id = "kde"
+name = "KDE Plasma"
+summary = "Klasyczny układ, dużo ustawień"
+download = 850
+disk = 2600
+display_manager = "sddm"
+
+[[desktop]]
+id = "xfce"
+name = "XFCE"
+summary = "Lekki, na starsze komputery"
+download = 350
+disk = 1100
+display_manager = "lightdm"
+
+[driver.nvidia]
+name = "Sterowniki NVIDIA"
+download = 600
+disk = 1400
+
+[[compat]]
+id = "deb"
+name = "Programy .DEB"
+summary = "Kontener Debian"
+download = 180
+disk = 650
+
+[[compat]]
+id = "rpm"
+name = "Programy .RPM"
+summary = "Kontener Fedora, poza rdzeniem systemu"
+download = 220
+disk = 700
+
+[[compat]]
+id = "aur"
+name = "AUR"
+summary = "Kontener Arch"
+warning = "Dla zaawansowanych: pakiety z AUR tworzą użytkownicy i nikt ich nie weryfikuje."
+download = 450
+disk = 1800
+
+[[compat]]
+id = "appimage"
+name = "AppImage"
+summary = "Dodawanie do menu bez zmian w systemie"
+download = 0
+disk = 0
+
+[[compat]]
+id = "windows"
+name = "Programy Windows (.exe / .msi)"
+summary = "Bottles + Wine; nie każdy program zadziała"
+download = 900
+disk = 2800
+
+# Aplikacje opcjonalne (Flatpak z Flathub).
+[[app]]
+id = "firefox"
+name = "Firefox"
+category = "Przeglądarki"
+flatpak = "org.mozilla.firefox"
+download = 110
+disk = 320
+recommended = true
+
+[[app]]
+id = "brave"
+name = "Brave"
+category = "Przeglądarki"
+flatpak = "com.brave.Browser"
+download = 180
+disk = 480
+
+[[app]]
+id = "chrome"
+name = "Google Chrome"
+category = "Przeglądarki"
+flatpak = "com.google.Chrome"
+download = 140
+disk = 390
+
+[[app]]
+id = "spotify"
+name = "Spotify"
+category = "Muzyka i wideo"
+flatpak = "com.spotify.Client"
+download = 180
+disk = 420
+
+# Czeka na wydanie AppImage na GitHubie (adres zwraca 404). Po wydaniu usuń „# ” i przywróć
+# w Spotify: alternatives = ["lmusic"].
+# [[app]]
+# id = "lmusic"
+# name = "LMusic"
+# category = "Muzyka i wideo"
+# # Instalowany tylko na życzenie: korzysta z nieoficjalnego klienta YouTube Music.
+# appimage = "https://github.com/laghert/LMusic/releases/latest/download/LMusic-x86_64.AppImage"
+# note = "Nieoficjalny klient YouTube Music, niezwiązany z Google."
+# download = 45
+# disk = 45
+
+[[app]]
+id = "vlc"
+name = "VLC"
+category = "Muzyka i wideo"
+flatpak = "org.videolan.VLC"
+download = 90
+disk = 250
+note = "System ma już wbudowany odtwarzacz LVideos."
+
+[[app]]
+id = "discord"
+name = "Discord"
+category = "Komunikacja"
+flatpak = "com.discordapp.Discord"
+download = 120
+disk = 350
+recommended = true
+
+[[app]]
+id = "telegram"
+name = "Telegram"
+category = "Komunikacja"
+flatpak = "org.telegram.desktop"
+download = 80
+disk = 230
+
+[[app]]
+id = "libreoffice"
+name = "LibreOffice"
+category = "Biuro"
+flatpak = "org.libreoffice.LibreOffice"
+download = 330
+disk = 900
+recommended = true
+
+[[app]]
+id = "gimp"
+name = "GIMP"
+category = "Grafika"
+flatpak = "org.gimp.GIMP"
+download = 180
+disk = 520
+
+[[app]]
+id = "obs"
+name = "OBS Studio"
+category = "Grafika"
+flatpak = "com.obsproject.Studio"
+download = 150
+disk = 420
+
+[[app]]
+id = "vscode"
+name = "Visual Studio Code"
+category = "Programowanie"
+flatpak = "com.visualstudio.code"
+download = 140
+disk = 420
+
+[[app]]
+id = "steam"
+name = "Steam"
+category = "Gry"
+flatpak = "com.valvesoftware.Steam"
+download = 350
+disk = 1000

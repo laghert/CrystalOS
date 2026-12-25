@@ -1,0 +1,26 @@
+[Unit]
+Description=Pełnoekranowy instalator CrystalOS
+After=systemd-user-sessions.service NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+User=installer
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XKB_DEFAULT_LAYOUT=pl,us,de,ua
+Environment=XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
+# -m last: przy kilku monitorach okno zajmuje jeden, a nie rozciąga się na wszystkie.
+ExecStart=/usr/bin/cage -m last -s -- /usr/bin/crystal-installer --live
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target
