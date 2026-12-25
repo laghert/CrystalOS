@@ -2,6 +2,11 @@
 # Uruchamia CrystalDE i pilnuje, żeby zepsute ustawienia nie zamknęły drogi do pulpitu:
 # po dwóch awariach tuż po starcie odkłada je na bok i startuje w trybie awaryjnym.
 set -u
+
+# Logowanie uruchamia pęk kluczy z hasłem; bez przejęcia go przez sesję programy dostają drugi,
+# pusty, i pytają o nowe hasło.
+command -v gnome-keyring-daemon >/dev/null && gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1 || true
+
 config=${XDG_CONFIG_HOME:-$HOME/.config}/crystalde
 state=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos
 counter=$state/session-failures
