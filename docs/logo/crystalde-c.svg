@@ -2,10 +2,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="linear-gradient-1" x1="215.54" y1="910.52" x2="877.04" y2="127.52" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#2e2468"/>
-      <stop offset="0.38" stop-color="#6a3fc0"/>
-      <stop offset="0.75" stop-color="#f257cf"/>
-      <stop offset="1" stop-color="#fdb0c4"/>
+      <stop offset="0" stop-color="#10275c"/>
+      <stop offset="0.38" stop-color="#1f62c9"/>
+      <stop offset="0.75" stop-color="#38a8ff"/>
+      <stop offset="1" stop-color="#b5e8ff"/>
     </linearGradient>
   </defs>
   <title>CrystalDE</title>

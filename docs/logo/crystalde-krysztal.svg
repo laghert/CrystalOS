@@ -2,11 +2,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="400" viewBox="661 309 400 400">
   <title>CrystalDE</title>
   <g id="Layer_1" data-name="Layer 1">
-    <polygon points="860.84,316.52 789.29,411.02 829.79,438.02" fill="#ff8fd0" stroke="#ff8fd0" stroke-linejoin="round"/>
-    <polygon points="860.84,316.52 829.79,438.02 902.69,427.22" fill="#ffbfe2" stroke="#ffbfe2" stroke-linejoin="round"/>
-    <polygon points="860.84,316.52 902.69,427.22 932.39,400.22" fill="#f257cf" stroke="#f257cf" stroke-linejoin="round"/>
-    <polygon points="789.29,411.02 829.79,438.02 835.19,701.27 802.79,656.72" fill="#d446c6" stroke="#d446c6" stroke-linejoin="round"/>
-    <polygon points="829.79,438.02 902.69,427.22 894.59,701.27 835.19,701.27" fill="#8e3fc4" stroke="#8e3fc4" stroke-linejoin="round"/>
-    <polygon points="902.69,427.22 932.39,400.22 921.59,654.02 894.59,701.27" fill="#4e319c" stroke="#4e319c" stroke-linejoin="round"/>
+    <polygon points="860.84,316.52 789.29,411.02 829.79,438.02" fill="#7cccff" stroke="#7cccff" stroke-linejoin="round"/>
+    <polygon points="860.84,316.52 829.79,438.02 902.69,427.22" fill="#c4ecff" stroke="#c4ecff" stroke-linejoin="round"/>
+    <polygon points="860.84,316.52 902.69,427.22 932.39,400.22" fill="#38a8ff" stroke="#38a8ff" stroke-linejoin="round"/>
+    <polygon points="789.29,411.02 829.79,438.02 835.19,701.27 802.79,656.72" fill="#2f8fe8" stroke="#2f8fe8" stroke-linejoin="round"/>
+    <polygon points="829.79,438.02 902.69,427.22 894.59,701.27 835.19,701.27" fill="#1f6fd0" stroke="#1f6fd0" stroke-linejoin="round"/>
+    <polygon points="902.69,427.22 932.39,400.22 921.59,654.02 894.59,701.27" fill="#174a9c" stroke="#174a9c" stroke-linejoin="round"/>
   </g>
 </svg>
