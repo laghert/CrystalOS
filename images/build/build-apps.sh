@@ -41,8 +41,8 @@ ldconfig
 echo "== CrystalDE"
 cd /src/CrystalDE
 # Do czasu wypchnięcia zmiany w CrystalDE: pozwól instalować w /usr (w atomic /usr/local to /var).
+# shellcheck disable=SC2016 # ${...} ma zostać dosłownie w install.sh
 grep -q CRYSTAL_SYSTEM_PREFIX install.sh ||
-    # shellcheck disable=SC2016 # ${...} ma zostać dosłownie w install.sh
     sed -i 's|BIN_DIR=/usr/local/bin$|BIN_DIR="${CRYSTAL_SYSTEM_PREFIX:-/usr/local}/bin"|' install.sh
 grep -q CRYSTAL_SYSTEM_PREFIX install.sh
 cargo_build /src/CrystalDE --workspace --bins
