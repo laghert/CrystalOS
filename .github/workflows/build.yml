@@ -26,6 +26,8 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: shellcheck -x test/vm.sh images/build/*.sh iso/build.sh
+        env:
+          LANG: C.UTF-8 # bez tego shellcheck wywala się na polskich znakach
 
   image:
     needs: test

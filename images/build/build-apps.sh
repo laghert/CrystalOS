@@ -20,7 +20,7 @@ cd /src/llwm
 # Wtyczki crystal-anim/overview dostarcza CrystalDE (budowane niżej, po instalacji nagłówków);
 # kopie w llwm nie kompilują się na czystym systemie (brak zadeklarowanych zależności).
 sed -i -E "/^[[:space:]]*'crystal-(anim|overview)',$/d" plugins/meson.build
-! grep -qE "'crystal-(anim|overview)'" plugins/meson.build
+if grep -qE "'crystal-(anim|overview)'" plugins/meson.build; then exit 1; fi
 # Bez GPU (maszyna wirtualna) Mesa rysuje w tle na procesorze i na ekran trafia niedokończona klatka:
 # po odblokowaniu zostawał stary obraz. Tylko wtedy czekamy na koniec rysowania.
 pass=subprojects/wlroots-vkfx/render/gles2/pass.c
@@ -41,6 +41,7 @@ ldconfig
 echo "== CrystalDE"
 cd /src/CrystalDE
 # Do czasu wypchnięcia zmiany w CrystalDE: pozwól instalować w /usr (w atomic /usr/local to /var).
+# shellcheck disable=SC2016 # ${...} ma zostać dosłownie w install.sh
 grep -q CRYSTAL_SYSTEM_PREFIX install.sh ||
     sed -i 's|BIN_DIR=/usr/local/bin$|BIN_DIR="${CRYSTAL_SYSTEM_PREFIX:-/usr/local}/bin"|' install.sh
 grep -q CRYSTAL_SYSTEM_PREFIX install.sh

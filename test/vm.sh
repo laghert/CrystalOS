@@ -17,6 +17,7 @@ SSH=(ssh -i "$W/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/
 builder() {
     [[ -f $W/key ]] || ssh-keygen -q -t ed25519 -N '' -f "$W/key"
     local base
+    # shellcheck disable=SC2012 # nazwa obrazu chmurowego nie ma spacji
     base=$(ls "$W"/Fedora-Cloud-Base-*.qcow2 | head -1)
     local fresh=0
     [[ -f $W/builder.qcow2 ]] || { cp --reflink=auto "$base" "$W/builder.qcow2"; fresh=1; }
@@ -63,6 +64,7 @@ sync_sources() {
 #   pc      NVMe, sieć Intel, dźwięk HDA, dwa monitory, instalator na pendrivie USB 3
 #   old     2 rdzenie bez AVX (Nehalem), 4 GB RAM, talerzowy dysk SATA (ok. 100 operacji/s)
 #   secure  jak pc, z firmware obsługującym Secure Boot
+# shellcheck disable=SC2054 # przecinki należą do argumentów QEMU
 target() { # z_iso
     local hw=${HW:-virt} code=OVMF_CODE.4m.fd
     [[ -f $W/target.raw ]] || truncate -s 48G "$W/target.raw"
@@ -92,7 +94,7 @@ target() { # z_iso
         fi
     fi
     qemu-system-x86_64 -enable-kvm -machine q35,smm=on "${cpu[@]}" \
-        -global ICH9-LPC.disable_s3=0 -global driver=cfi.pflash01,property=secure,value=$([[ $hw == secure ]] && echo on || echo off) \
+        -global ICH9-LPC.disable_s3=0 -global driver=cfi.pflash01,property=secure,value="$([[ $hw == secure ]] && echo on || echo off)" \
         -drive "if=pflash,format=raw,readonly=on,file=$OVMF/$code" \
         -drive "if=pflash,format=raw,file=$W/target-vars.fd" \
         -drive "$disk" "${dev[@]}" \
