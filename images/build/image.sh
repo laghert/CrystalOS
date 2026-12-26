@@ -78,6 +78,11 @@ for unit in NetworkManager-wait-online.service fedora-atomic-desktop-appstream-c
 done
 systemctl set-default graphical.target
 ldconfig
+# Ekran startowy siedzi w initramfs: bez przebudowy zostałby na nim znak wodny Fedory.
+mkdir -p "$(realpath /root)"
+DRACUT_NO_XATTR=1 dracut --force --no-hostonly --reproducible --zstd --add ostree \
+    --kver "$kernel" "/usr/lib/modules/$kernel/initramfs.img"
+chmod 600 "/usr/lib/modules/$kernel/initramfs.img"
 glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 update-desktop-database /usr/share/applications
