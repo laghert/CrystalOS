@@ -26,11 +26,17 @@ if [[ ${TEST:-0} == 1 ]]; then
         >/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
 fi
 
+# Znak CrystalOS na ekranie startowym. Dopiero po instalacji pakietów, bo motyw z pakietu
+# przynosi własny (fedorowy) i nadpisałby nasz.
+install -Dm644 /ctx/watermark.png /usr/share/plymouth/themes/spinner/watermark.png
+
 # shellcheck disable=SC2012 # nazwy jąder nie mają spacji
 kernel=$(ls /usr/lib/modules | head -1)
 DRACUT_NO_XATTR=1 dracut -v --force --zstd --reproducible --no-hostonly \
     --add "dmsquash-live dmsquash-live-autooverlay" \
     "/usr/lib/modules/$kernel/initramfs.img" "$kernel"
+# Bez tego sprawdzenia płyta z fedorowym znakiem przechodzi budowanie bez słowa.
+lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png "/usr/lib/modules/$kernel/initramfs.img" | cmp - /ctx/watermark.png
 
 mkdir -p /boot/efi /usr/lib/bootc-image-builder
 cp -a /usr/lib/efi/*/*/EFI /boot/efi/
