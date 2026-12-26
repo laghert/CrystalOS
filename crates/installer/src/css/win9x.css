@@ -100,3 +100,7 @@ window.t-win9x, window.t-win9x * { font-size: 16px; }
 .t-win9x .c-hint-text, .t-win9x .c-point { font-size: 16px; font-weight: normal; opacity: 1; }
 .t-win9x checkbutton.c-option { background: #c0c0c0; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; padding: 8px 12px; }
 .t-win9x .c-choice .c-tile { min-width: 30px; min-height: 30px; border-radius: 0; }
+.t-win9x .c-bar .c-seg:first-child, .t-win9x .c-bar .c-seg:last-child, .t-win9x .c-greeter, .t-win9x .c-avatar { border-radius: 0; }
+.t-win9x .c-seg.blue { background: #000080; }
+.t-win9x button.c-thumb { border-radius: 0; }
+.t-win9x button.c-thumb:checked { border-color: #000080; }

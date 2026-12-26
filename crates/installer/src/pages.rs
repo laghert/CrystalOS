@@ -7,6 +7,7 @@ use crate::ui::{Ui, refresh_size, say, set_error, show};
 use crate::widgets::*;
 use crate::zywy::Mood;
 use adw::prelude::*;
+use gtk::{gdk, glib};
 use crystalos_core::config::{Disk, HomePartition};
 use crystalos_core::size::{estimate, human};
 use crystalos_ui::{Cancel, Event, spawn};
@@ -93,10 +94,20 @@ fn network(ui: &Rc<Ui>) -> gtk::Box {
     inside.append(&label("Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy.", "c-note"));
     inside.add_css_class("c-pad");
     let list = column(8);
-    let refresh = gtk::Button::builder().label("Odśwież listę").css_classes(["c-button"]).halign(gtk::Align::Start).build();
+    let refresh = gtk::Button::builder().label("Odśwież listę").css_classes(["c-button"]).halign(gtk::Align::End).hexpand(true).build();
     body.append(&top);
-    body.append(&list);
-    body.append(&refresh);
+    // Lista sieci w karcie, która bierze cały środek ekranu.
+    let (networks, inside) = card("Sieci Wi-Fi", "network-wireless-symbolic", "indigo");
+    inside.add_css_class("c-pad");
+    inside.set_vexpand(true);
+    if let Some(head) = networks.first_child().and_downcast::<gtk::Box>() {
+        head.append(&refresh);
+    }
+    list.set_vexpand(true);
+    let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(90).build();
+    inside.append(&scroll);
+    networks.set_vexpand(true);
+    body.append(&networks);
     // Pomoc dla kogoś, kto pierwszy raz podłącza komputer; wypełnia resztę ekranu.
     let help = |title: &str, icon: &str, colour: &str, steps: [&str; 3]| {
         let (help, inside) = card(title, icon, colour);
@@ -111,8 +122,6 @@ fn network(ui: &Rc<Ui>) -> gtk::Box {
         help("Kablem", "network-wired-symbolic", "blue", ["Włóż kabel do komputera i routera.", "Odczekaj kilka sekund.", "Kliknij „Odśwież listę”."]),
         help("Przez Wi-Fi", "network-wireless-symbolic", "purple", ["Wybierz swoją sieć z listy.", "Wpisz hasło z naklejki na routerze.", "Poczekaj na napis „Połączono”."]),
     ]);
-    guides.set_vexpand(true);
-    guides.set_valign(gtk::Align::End);
     body.append(&guides);
 
     let again: Reload = Rc::default();
@@ -126,7 +135,18 @@ fn network(ui: &Rc<Ui>) -> gtk::Box {
             }
             let found = system::wifi_list();
             if found.is_empty() {
-                list.append(&label("Nie widać żadnych sieci Wi-Fi.", "c-subtitle"));
+                let empty = column(6);
+                empty.set_valign(gtk::Align::Center);
+                empty.set_vexpand(true);
+                let icon = gtk::Image::from_icon_name("network-wireless-offline-symbolic");
+                icon.set_pixel_size(56);
+                empty.append(&icon);
+                for (text, class) in [("Nie widać żadnych sieci Wi-Fi", "c-title"), ("Jeśli masz kabel, nic więcej nie trzeba.", "c-note")] {
+                    let l = label(text, class);
+                    l.set_xalign(0.5);
+                    empty.append(&l);
+                }
+                list.append(&empty);
             }
             for w in found {
                 let note = format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" });
@@ -255,11 +275,44 @@ fn account(ui: &Rc<Ui>) -> gtk::Box {
     meter.append(&verdict);
     body.append(&meter);
 
+    // Co poprawia hasło: ptaszki zapalają się w trakcie pisania.
+    let needs: Vec<gtk::Label> = ["8 znaków", "wielka litera", "cyfra", "znak specjalny"]
+        .iter()
+        .map(|t| gtk::Label::builder().label(format!("○  {t}")).hexpand(true).css_classes(["c-need"]).build())
+        .collect();
+    let checks = row(8);
+    for need in &needs {
+        checks.append(need);
+    }
+    body.append(&checks);
+
     let (u1, u2) = (ui.clone(), ui.clone());
-    body.append(&grid(2, [
-        choice("security-high-symbolic", "orange", "Administrator", "Może zmieniać system", user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v).upcast(),
-        choice("system-shutdown-symbolic", "pink", "Bez logowania", "Start prosto na pulpit", user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v).upcast(),
-    ]));
+    let admin = choice("security-high-symbolic", "orange", "Administrator", "Może zmieniać system", user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v);
+    let autologin = choice("system-shutdown-symbolic", "pink", "Bez logowania", "Start prosto na pulpit", user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v);
+    admin.set_vexpand(false);
+    autologin.set_vexpand(false);
+    body.append(&grid(2, [admin.upcast(), autologin.upcast()]));
+
+    // Podgląd ekranu logowania z wpisanym imieniem; bierze całą resztę miejsca.
+    let wall = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../assets/pulpit/1-pulpit.jpg"))).expect("wbudowany JPEG");
+    let back = gtk::Picture::for_paintable(&wall);
+    back.set_content_fit(gtk::ContentFit::Cover);
+    back.set_can_shrink(true);
+    let who = row(12);
+    who.set_halign(gtk::Align::Center);
+    who.set_valign(gtk::Align::Center);
+    who.add_css_class("c-greeter");
+    let initial = gtk::Label::builder().css_classes(["c-avatar"]).valign(gtk::Align::Center).build();
+    let shown = gtk::Label::builder().xalign(0.0).css_classes(["c-greeter-name"]).build();
+    let names = column(0);
+    names.append(&shown);
+    names.append(&label("Tak przywita Cię ekran logowania", "c-greeter-note"));
+    who.append(&initial);
+    who.append(&names);
+    let greeter = gtk::Overlay::builder().child(&back).overflow(gtk::Overflow::Hidden).css_classes(["c-preview"]).vexpand(true).build();
+    greeter.set_size_request(-1, 80);
+    greeter.add_overlay(&who);
+    body.append(&greeter);
 
     let u = ui.clone();
     let (p, a) = (password.clone(), again.clone());
@@ -288,18 +341,32 @@ fn account(ui: &Rc<Ui>) -> gtk::Box {
         };
         verdict.set_label(&words);
         verdict.set_css_classes(&["c-verdict", class]);
+        let met = [
+            first.chars().count() >= 8,
+            first.chars().any(char::is_uppercase),
+            first.chars().any(char::is_numeric),
+            first.chars().any(|c| !c.is_alphanumeric()),
+        ];
+        for ((need, ok), text) in needs.iter().zip(met).zip(["8 znaków", "wielka litera", "cyfra", "znak specjalny"]) {
+            need.set_label(&format!("{}  {text}", if ok { "✓" } else { "○" }));
+            need.set_css_classes(if ok { &["c-need", "ok"] } else { &["c-need"] });
+        }
         u.cfg.borrow_mut().user.password = first.into();
     });
     review();
 
-    let card = |u: &Ui| {
+    let card = move |u: &Ui| {
         let cfg = u.cfg.borrow();
         u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
+        let name = if cfg.user.full_name.trim().is_empty() { "Twoje imię" } else { cfg.user.full_name.trim() };
+        shown.set_label(name);
+        initial.set_label(&name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default());
     };
+    let card = Rc::new(card);
     card(ui);
     // Nazwa konta podąża za imieniem, dopóki ktoś nie zmieni jej ręcznie.
     let suggested = RefCell::new(user.name.clone());
-    let (u, login_field) = (ui.clone(), login.clone());
+    let (u, login_field, card2) = (ui.clone(), login.clone(), card.clone());
     full.connect_changed(move |f| {
         u.cfg.borrow_mut().user.full_name = f.text().into();
         if login_field.text() == suggested.borrow().as_str() {
@@ -307,7 +374,7 @@ fn account(ui: &Rc<Ui>) -> gtk::Box {
             suggested.replace(new.clone());
             login_field.set_text(&new);
         }
-        card(&u);
+        card2(&u);
     });
     let u = ui.clone();
     login.connect_changed(move |f| {
@@ -393,8 +460,8 @@ fn extras(ui: &Rc<Ui>) -> gtk::Box {
     // To, co działa bez żadnego wyboru.
     let (built, inside) = card("Już w systemie, nic nie musisz robić", "object-select-symbolic", "green");
     inside.add_css_class("c-pad");
-    let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).min_children_per_line(2).homogeneous(true).build();
-    for (icon, text) in [("network-wireless-symbolic", "Wi-Fi, także Broadcom"), ("video-x-generic-symbolic", "Kodeki audio i wideo"), ("video-display-symbolic", "Grafika AMD i Intel"), ("software-update-available-symbolic", "Automatyczne aktualizacje")] {
+    let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).min_children_per_line(4).homogeneous(true).build();
+    for (icon, text) in [("network-wireless-symbolic", "Wi-Fi i Broadcom"), ("video-x-generic-symbolic", "Kodeki"), ("video-display-symbolic", "AMD i Intel"), ("software-update-available-symbolic", "Aktualizacje")] {
         let chip = row(8);
         chip.add_css_class("c-chip");
         chip.append(&gtk::Image::from_icon_name(icon));
@@ -405,38 +472,48 @@ fn extras(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&built);
 
     if let Some(drv) = ui.catalog.driver.get("nvidia") {
-        body.append(&label("Karta graficzna", "c-section"));
         let note = if nvidia {
             format!("Wykryto kartę NVIDIA, więc zaznaczone. {}", mb(drv.download, drv.disk))
         } else {
             format!("Nie wykryto karty GTX 16xx ani RTX. Zaznacz tylko, jeśli ją masz. {}", mb(drv.download, drv.disk))
         };
         let u = ui.clone();
-        body.append(&choice_with(&badge("NVIDIA", "green"), &drv.name, &note, nvidia, None, move |on| {
+        let card = choice_with(&badge("NVIDIA", "green"), &drv.name, &note, nvidia, None, move |on| {
             u.cfg.borrow_mut().nvidia = on;
             refresh_size(&u);
             if on {
                 say(&u, Mood::Strong, "Pełna moc dla Twojej karty!");
             }
-        }));
+        });
+        card.set_vexpand(false);
+        body.append(&card);
     }
-    body.append(&label("Programy z innych systemów", "c-section"));
-    body.append(&label("Zaznaczone dociągną się po pierwszym uruchomieniu. Otworzysz je w programie Amethyst.", "c-subtitle"));
+    body.append(&label("Programy z innych systemów (otworzysz je w Amethyst)", "c-section"));
     let mut tiles = Vec::new();
     for c in &ui.catalog.compat {
-        let mut note = format!("{}\n{}", c.summary, mb(c.download, c.disk));
-        if let Some(w) = &c.warning {
-            note = format!("{note}\n⚠ {w}");
-        }
+        // Krótko, żeby wszystko mieściło się bez przewijania; pełne ostrzeżenie w dymku.
+        let warn = if c.warning.is_some() { "  ⚠" } else { "" };
+        let size = if c.download == 0 { "0 MB".to_string() } else { human(c.download) };
+        let (name, short) = match c.id.as_str() {
+            "deb" => ("Pliki .deb", "Z Debiana"),
+            "rpm" => ("Pliki .rpm", "Z Fedory"),
+            "aur" => ("AUR", "Z Arch Linux"),
+            "appimage" => ("AppImage", "Jeden plik"),
+            _ => ("Pliki .exe", "Z Windowsa"),
+        };
+        let note = format!("{short}\n{size}{warn}");
         let (u, id) = (ui.clone(), c.id.clone());
         let on = ui.cfg.borrow().compat.contains(&c.id);
         let (text, colour) = format_of(&c.id);
-        tiles.push(choice_with(&badge(text, colour), &c.name, &note, on, None, move |on| {
+        let tile = choice_with(&badge(text, colour), name, &note, on, None, move |on| {
             toggle(&mut u.cfg.borrow_mut().compat, &id, on);
             refresh_size(&u);
-        }).upcast());
+        });
+        let tip = [Some(c.summary.as_str()), c.warning.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+        tile.set_tooltip_text(Some(&tip));
+        tiles.push(tile.upcast());
     }
-    body.append(&grid(2, tiles));
+    body.append(&grid(3, tiles));
     body
 }
 
@@ -709,20 +786,31 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     manual.set_visible(false);
 
     // --- Krok pierwszy: jak instalować (jak w Ubuntu: dwie odpowiedzi i nic więcej) ---
-    let option = |title: &str, note: &str, points: [&str; 3]| {
+    let option = |title: &str, note: &str, points: [&str; 2], parts: &[(&str, &str, bool)]| {
         let texts = column(3);
+        texts.set_valign(gtk::Align::Center);
+        texts.set_hexpand(true);
         texts.set_margin_start(10);
         texts.append(&label(title, "c-option-title"));
         texts.append(&label(note, "c-option-note"));
         for point in points {
             texts.append(&label(&format!("•  {point}"), "c-point"));
         }
+        // Pasek dysku: co na nim będzie. Szerokie części rosną razem z kartą.
+        let bar = row(2);
+        bar.add_css_class("c-bar");
+        bar.set_margin_top(8);
+        for (text, colour, wide) in parts {
+            let part = gtk::Label::builder().label(*text).hexpand(*wide).css_classes(["c-seg", colour]).build();
+            bar.append(&part);
+        }
+        texts.append(&bar);
         let button = gtk::CheckButton::builder().child(&texts).css_classes(["c-option"]).build();
         button.update_property(&[gtk::accessible::Property::Label(title)]);
         button
     };
-    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.", ["Instalator sam zrobi partycje", "Z wybranego dysku znikną wszystkie pliki", "Pozostałe dyski zostają nietknięte"]);
-    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.", ["Sam wskazujesz partycje", "Inne systemy mogą zostać", "Potrzebne partycje EFI, /boot i Btrfs"]);
+    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.", ["Z wybranego dysku znikną wszystkie pliki", "Pozostałe dyski zostają nietknięte"], &[("Rozruch", "slate", false), ("CrystalOS i Twoje pliki", "blue", true)]);
+    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.", ["Sam wskazujesz partycje: EFI, /boot i Btrfs", "Inne systemy mogą zostać"], &[("Windows", "slate", true), ("CrystalOS", "blue", true), ("Dane", "green", true)]);
     by_hand.set_group(Some(&whole));
     whole.set_active(true);
 

@@ -32,11 +32,15 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
         let (colour, points) = info(&d.id);
         let ready = PUBLISHED.contains(&d.id.as_str());
         let view = column(8);
-        let frame = gtk::Box::builder().css_classes(["c-preview"]).overflow(gtk::Overflow::Hidden).build();
-        frame.append(&picture(&d.id));
-        view.append(&frame);
-        for point in points {
-            view.append(&label(&format!("•  {point}"), "c-subtitle"));
+        if d.id == "crystalde" {
+            view.append(&gallery());
+        } else {
+            let frame = gtk::Box::builder().css_classes(["c-preview"]).overflow(gtk::Overflow::Hidden).build();
+            frame.append(&picture(&d.id));
+            view.append(&frame);
+            for point in points {
+                view.append(&label(&format!("•  {point}"), "c-subtitle"));
+            }
         }
         if !ready {
             view.append(&label("Wkrótce: obraz tego pulpitu nie jest jeszcze publikowany.", "c-badge-warn"));
@@ -70,31 +74,102 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
     outer
 }
 
-fn picture(id: &str) -> gtk::Widget {
-    let widget: gtk::Widget = if id == "crystalde" {
-        let texture = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../assets/pulpit/crystalde.jpg"))).expect("wbudowany JPEG");
-        let picture = gtk::Picture::for_paintable(&texture);
-        picture.set_can_shrink(true);
-        picture.set_content_fit(gtk::ContentFit::Cover);
-        picture.upcast()
-    } else {
-        let area = gtk::DrawingArea::new();
-        let kind = id.to_string();
-        area.set_draw_func(move |_, cr, w, h| {
-            // Rysunek ma stałe proporcje 800×500 i skaluje się do ramki.
-            cr.scale(f64::from(w) / 800.0, f64::from(h) / 500.0);
-            match kind.as_str() {
-                "gnome" => gnome(cr),
-                "kde" => kde(cr),
-                _ => xfce(cr),
+/// Prawdziwe zrzuty CrystalDE z opisem tego, co na nich widać.
+const SHOTS: [(&[u8], &str, &str); 7] = [
+    (include_bytes!("../assets/pulpit/1-pulpit.jpg"), "Pulpit", "Pasek z wyspą na górze, dock na dole, nic nie przeszkadza."),
+    (include_bytes!("../assets/pulpit/2-szukaj.jpg"), "Wyszukiwarka", "Aplikacje, okna i obliczenia w jednym polu."),
+    (include_bytes!("../assets/pulpit/3-szybkie.jpg"), "Szybkie ustawienia", "Sieć, dźwięk, jasność, nocne światło i tryb gry."),
+    (include_bytes!("../assets/pulpit/4-okna.jpg"), "Przegląd okien", "Wszystkie otwarte okna naraz."),
+    (include_bytes!("../assets/pulpit/5-ustawienia.jpg"), "Personalizacja", "Motywy, kolory, szkło i tapety w Ustawieniach."),
+    (include_bytes!("../assets/pulpit/6-pliki.jpg"), "Pliki", "LFiles: tagi, podgląd i wyszukiwanie w folderach."),
+    (include_bytes!("../assets/pulpit/7-sklep.jpg"), "Sklep", "LStore: programy ze wszystkich źródeł przez lpm."),
+];
+
+fn shot(bytes: &'static [u8]) -> gtk::Picture {
+    let texture = gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).expect("wbudowany JPEG");
+    let picture = gtk::Picture::for_paintable(&texture);
+    picture.set_can_shrink(true);
+    picture.set_content_fit(gtk::ContentFit::Cover);
+    picture
+}
+
+/// Duży podgląd, podpis i miniatury. Zmienia się sam, dopóki ktoś nie kliknie miniatury.
+fn gallery() -> gtk::Box {
+    let big = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(300).build();
+    let title = label(SHOTS[0].1, "c-title");
+    let note = label(SHOTS[0].2, "c-note");
+    let thumbs = gtk::Box::builder().spacing(6).homogeneous(true).build();
+    let mut buttons: Vec<gtk::ToggleButton> = Vec::new();
+    let manual = Rc::new(std::cell::Cell::new(false));
+    for (i, (bytes, name, about)) in SHOTS.iter().enumerate() {
+        let picture = shot(bytes);
+        picture.set_size_request(430, 269);
+        picture.update_property(&[gtk::accessible::Property::Label(&format!("Zrzut: {name}"))]);
+        big.add_named(&picture, Some(&i.to_string()));
+        let small = shot(bytes);
+        small.set_size_request(-1, 40);
+        let button = gtk::ToggleButton::builder().child(&small).css_classes(["c-thumb"]).overflow(gtk::Overflow::Hidden).build();
+        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        button.set_group(buttons.first());
+        button.set_active(i == 0);
+        let (big, title, note) = (big.clone(), title.clone(), note.clone());
+        button.connect_toggled(move |b| {
+            if b.is_active() {
+                big.set_visible_child_name(&i.to_string());
+                title.set_label(name);
+                note.set_label(about);
             }
         });
-        area.upcast()
-    };
-    widget.set_size_request(430, 269);
-    widget.set_hexpand(true);
-    widget.update_property(&[gtk::accessible::Property::Label("Podgląd pulpitu")]);
-    widget
+        let click = gtk::GestureClick::new();
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let manual = manual.clone();
+        click.connect_pressed(move |_, _, _, _| manual.set(true));
+        button.add_controller(click);
+        thumbs.append(&button);
+        buttons.push(button);
+    }
+    let frame = gtk::Box::builder().css_classes(["c-preview"]).overflow(gtk::Overflow::Hidden).build();
+    big.set_hexpand(true);
+    frame.append(&big);
+    let body = column(6);
+    body.append(&frame);
+    body.append(&title);
+    body.append(&note);
+    body.append(&thumbs);
+
+    let weak = body.downgrade();
+    let mut at = 0;
+    glib::timeout_add_local(std::time::Duration::from_secs(4), move || {
+        let Some(body) = weak.upgrade() else { return glib::ControlFlow::Break };
+        if manual.get() {
+            return glib::ControlFlow::Break;
+        }
+        if body.is_mapped() {
+            at = (at + 1) % buttons.len();
+            buttons[at].set_active(true);
+        }
+        glib::ControlFlow::Continue
+    });
+    body
+}
+
+/// Rysunek domyślnego układu pulpitów, których jeszcze nie publikujemy.
+fn picture(id: &str) -> gtk::Widget {
+    let area = gtk::DrawingArea::new();
+    let kind = id.to_string();
+    area.set_draw_func(move |_, cr, w, h| {
+        // Rysunek ma stałe proporcje 800×500 i skaluje się do ramki.
+        cr.scale(f64::from(w) / 800.0, f64::from(h) / 500.0);
+        match kind.as_str() {
+            "gnome" => gnome(cr),
+            "kde" => kde(cr),
+            _ => xfce(cr),
+        }
+    });
+    area.set_size_request(430, 269);
+    area.set_hexpand(true);
+    area.update_property(&[gtk::accessible::Property::Label("Podgląd pulpitu")]);
+    area.upcast()
 }
 
 type Rgb = (f64, f64, f64);

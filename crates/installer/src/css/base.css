@@ -64,3 +64,18 @@ checkbutton.c-option { padding: 12px 18px; border-radius: 16px; }
 .c-choice .c-tile { min-width: 40px; min-height: 40px; border-radius: 11px; }
 .c-choice .c-tile image { -gtk-icon-size: 22px; }
 .c-card .c-tile { min-width: 22px; min-height: 22px; }
+.c-need { font-size: 13px; opacity: 0.6; }
+.c-need.ok { opacity: 1; font-weight: 800; color: #2f9e55; }
+.c-greeter { background: rgba(12, 14, 24, 0.72); color: #ffffff; border-radius: 40px; padding: 8px 22px 8px 8px; }
+.c-avatar { min-width: 44px; min-height: 44px; border-radius: 22px; font-size: 20px; font-weight: 800; background: linear-gradient(135deg, #4a9bff, #f257cf); color: #ffffff; }
+.c-greeter-name { font-size: 18px; font-weight: 800; color: #ffffff; }
+.c-greeter-note { font-size: 12px; color: rgba(255, 255, 255, 0.8); }
+.c-seg { padding: 4px 8px; font-size: 12px; font-weight: 800; color: #ffffff; min-height: 18px; }
+.c-seg.slate { background: #6b7590; }
+.c-seg.blue { background: #2f7de0; }
+.c-seg.green { background: #23894c; }
+.c-bar .c-seg:first-child { border-radius: 8px 0 0 8px; }
+.c-bar .c-seg:last-child { border-radius: 0 8px 8px 0; }
+button.c-thumb { padding: 0; min-height: 40px; border-radius: 8px; border: 2px solid transparent; opacity: 0.55; }
+button.c-thumb:hover { opacity: 0.85; }
+button.c-thumb:checked { opacity: 1; border-color: #3b8cff; }

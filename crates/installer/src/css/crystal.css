@@ -50,3 +50,4 @@ window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
 .t-crystal .c-head { background: #2b2f3b; }
 .t-crystal .c-hint { background: #1b2a42; border: 1px solid rgba(74, 155, 255, 0.45); color: #d5e6ff; }
 .t-crystal .c-nav { border-top: 1px solid rgba(255, 255, 255, 0.10); background: #181a20; }
+.t-crystal .c-headline { margin-top: 10px; padding: 9px 18px; }
