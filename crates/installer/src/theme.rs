@@ -52,7 +52,7 @@ fn free(widget: &impl IsA<gtk::Widget>) {
 pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     ui.theme.set(theme);
     ui.themes.set_label(&format!("Motyw: {}", theme.name()));
-    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref(), ui.eta.upcast_ref(), ui.side_step.upcast_ref(), ui.side_bar.upcast_ref()] {
+    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.hint_box.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref(), ui.eta.upcast_ref(), ui.side_step.upcast_ref(), ui.side_bar.upcast_ref()] {
         free(w);
     }
     for w in ui.steps.iter().chain(&ui.dots) {
@@ -129,6 +129,7 @@ fn page_area(ui: &Ui) -> gtk::Box {
     main.set_hexpand(true);
     main.set_vexpand(true);
     main.append(&ui.stack);
+    main.append(&ui.hint_box);
     ui.error.set_margin_start(22);
     ui.error.set_margin_end(22);
     main.append(&ui.error);
@@ -189,7 +190,7 @@ fn crystal(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     let window = column(0);
     window.add_css_class("c-window");
     window.set_overflow(gtk::Overflow::Hidden);
-    window.set_size_request(1208, 768);
+    window.set_size_request(1168, 726);
     window.set_halign(gtk::Align::Center);
     window.set_valign(gtk::Align::Center);
     window.set_vexpand(true);
@@ -326,7 +327,7 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
 
     let dialog = column(0);
     dialog.add_css_class("c-window");
-    dialog.set_size_request(880, 640);
+    dialog.set_size_request(840, 600);
     dialog.set_halign(gtk::Align::Center);
     dialog.set_valign(gtk::Align::Center);
     dialog.set_vexpand(true);

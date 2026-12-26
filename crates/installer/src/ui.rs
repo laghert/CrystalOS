@@ -58,6 +58,9 @@ pub struct Ui {
     /// Dwa kroki strony dysku: „jak” i „gdzie”.
     pub disk_steps: gtk::Stack,
     pub disk_art: gtk::DrawingArea,
+    /// Krótka rada pod treścią ekranu i jej ramka (znika w czasie instalacji).
+    pub hint: gtk::Label,
+    pub hint_box: gtk::Box,
     /// Ile razy z rzędu kliknięto Aksela (ukryte gry).
     pokes: Cell<u32>,
 }
@@ -73,6 +76,19 @@ pub const PAGES: [(&str, &str, &str, &str, &str); 9] = [
     ("Aplikacje", "Pliki, wideo, terminal i sklep z aplikacjami już są w systemie.", "Aplikacje", "view-app-grid-symbolic", "pink"),
     ("Podsumowanie", "Po „Zainstaluj” dysk zostanie skasowany.", "Podsumowanie", "view-list-symbolic", "orange"),
     ("Instalacja", "Możesz zostawić komputer. Nie wyłączaj go.", "Instalacja", "folder-download-symbolic", "blue"),
+];
+
+/// Rada dla początkującego pod każdym ekranem.
+const HINTS: [&str; 9] = [
+    "Język, klawiaturę i strefę czasową zmienisz później w Ustawieniach.",
+    "Kabel sieciowy jest najpewniejszy. Do pobrania jest kilka gigabajtów.",
+    "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
+    "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
+    "Jeśli nie wiesz, czego potrzebujesz, zostaw jak jest. Resztę dołożysz później.",
+    "Zanim wyczyścisz dysk, skopiuj ważne pliki w bezpieczne miejsce.",
+    "Nic nie musisz zaznaczać. Każdy program doinstalujesz później w sklepie LStore.",
+    "Po kliknięciu „Zainstaluj” nie da się cofnąć zmian na dysku.",
+    "Laptop podłącz do zasilania i nie zamykaj pokrywy.",
 ];
 
 /// Co Aksel robi i mówi na kolejnych stronach.
@@ -181,9 +197,17 @@ pub fn build(app: &adw::Application, live: bool) {
         disk_size_mb: Cell::new(0),
         disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
         disk_art: gtk::DrawingArea::new(),
+        hint: label("", "c-hint-text"),
+        hint_box: gtk::Box::builder().spacing(12).css_classes(["c-hint"]).build(),
         pokes: Cell::new(0),
     });
 
+    let bulb = gtk::Image::from_icon_name("dialog-information-symbolic");
+    bulb.set_pixel_size(24);
+    bulb.set_valign(gtk::Align::Center);
+    ui.hint.set_hexpand(true);
+    ui.hint_box.append(&bulb);
+    ui.hint_box.append(&ui.hint);
     for (i, page) in pages::all(&ui).into_iter().enumerate() {
         ui.stack.add_named(&page, Some(&i.to_string()));
     }
@@ -284,6 +308,8 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     ui.position.set(page as f64);
     mark_phases(ui);
     relabel(ui);
+    ui.hint.set_label(HINTS[page]);
+    ui.hint_box.set_visible(page != 8);
     let (mood, text) = MOODS[page];
     say(ui, mood, text);
     if page == 5 {

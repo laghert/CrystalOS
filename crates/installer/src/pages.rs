@@ -40,7 +40,8 @@ pub fn all(ui: &Rc<Ui>) -> [gtk::Widget; 9] {
 
 fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::Widget {
     child.add_css_class("c-page");
-    child.set_valign(gtk::Align::Start);
+    child.set_valign(gtk::Align::Fill);
+    child.set_vexpand(true);
     gtk::ScrolledWindow::builder().child(child).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build().upcast()
 }
 
@@ -564,7 +565,7 @@ fn layout(ui: &Ui, swap: u32) -> [(&'static str, f64, ()); 4] {
 
 /// „Tak będzie wyglądał dysk”: wykres w stylu motywu i legenda z rozmiarami.
 fn disk_picture(ui: &Rc<Ui>, form: &Rc<RefCell<DiskForm>>) -> (gtk::Box, Rc<dyn Fn()>) {
-    let area = gtk::DrawingArea::builder().content_width(240).content_height(160).halign(gtk::Align::Center).build();
+    let area = gtk::DrawingArea::builder().content_width(260).content_height(190).vexpand(true).halign(gtk::Align::Center).build();
     area.set_accessible_role(gtk::AccessibleRole::Presentation);
     let (u, f) = (ui.clone(), form.clone());
     area.set_draw_func(move |area, cr, w, h| {
@@ -691,17 +692,20 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     manual.set_visible(false);
 
     // --- Krok pierwszy: jak instalować (jak w Ubuntu: dwie odpowiedzi i nic więcej) ---
-    let option = |title: &str, note: &str| {
-        let texts = column(2);
-        texts.set_margin_start(8);
+    let option = |title: &str, note: &str, points: [&str; 3]| {
+        let texts = column(3);
+        texts.set_margin_start(10);
         texts.append(&label(title, "c-option-title"));
         texts.append(&label(note, "c-option-note"));
+        for point in points {
+            texts.append(&label(&format!("•  {point}"), "c-point"));
+        }
         let button = gtk::CheckButton::builder().child(&texts).css_classes(["c-option"]).build();
         button.update_property(&[gtk::accessible::Property::Label(title)]);
         button
     };
-    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.");
-    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.");
+    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.", ["Instalator sam zrobi partycje", "Z wybranego dysku znikną wszystkie pliki", "Pozostałe dyski zostają nietknięte"]);
+    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.", ["Sam wskazujesz partycje", "Inne systemy mogą zostać", "Potrzebne partycje EFI, /boot i Btrfs"]);
     by_hand.set_group(Some(&whole));
     whole.set_active(true);
 
@@ -718,13 +722,12 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
 
     let answers = column(10);
     answers.set_hexpand(true);
-    answers.set_valign(gtk::Align::Center);
+    answers.set_valign(gtk::Align::Fill);
+    whole.set_vexpand(true);
+    by_hand.set_vexpand(true);
     answers.append(&whole);
     answers.append(&advanced_row);
     answers.append(&revealer);
-    let gap = column(0);
-    gap.set_margin_top(10);
-    answers.append(&gap);
     answers.append(&by_hand);
 
     let art = ui.disk_art.clone();
@@ -757,13 +760,16 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     after.add_css_class("c-panel");
     after.set_size_request(330, -1);
     after.set_hexpand(false);
-    after.set_valign(gtk::Align::Start);
+    after.set_valign(gtk::Align::Fill);
+    after.set_vexpand(true);
     after.set_visible(false);
     after.append(&label("Po instalacji", "c-section"));
     after.append(&picture);
     let columns = row(16);
     columns.append(&left);
     columns.append(&after);
+    columns.set_vexpand(true);
+    simple.set_vexpand(true);
     simple.append(&columns);
     simple.append(&warning);
 

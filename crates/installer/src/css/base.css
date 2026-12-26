@@ -54,3 +54,13 @@ window .c-mines button.boom { background: #e0485a; color: #ffffff; }
 checkbutton.c-option { padding: 6px 4px; }
 checkbutton.c-option radio { min-width: 20px; min-height: 20px; }
 .c-extras { padding-top: 6px; }
+/* Gęściej i czytelniej. */
+.c-title { font-size: 17px; }
+.c-note { font-size: 13px; opacity: 0.85; }
+.c-point { font-size: 13px; opacity: 0.85; }
+.c-hint { margin: 4px 22px 4px 22px; padding: 10px 16px; border-radius: 14px; }
+.c-hint-text { font-size: 14px; font-weight: 700; }
+checkbutton.c-option { padding: 12px 18px; border-radius: 16px; }
+.c-choice .c-tile { min-width: 40px; min-height: 40px; border-radius: 11px; }
+.c-choice .c-tile image { -gtk-icon-size: 22px; }
+.c-card .c-tile { min-width: 22px; min-height: 22px; }

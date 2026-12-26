@@ -37,3 +37,16 @@ window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
 .t-crystal button.c-choice { padding: 12px 16px; }
 .t-crystal .c-badge-warn { border: 1px solid rgba(232, 137, 58, 0.40); }
 .t-crystal checkbutton.c-option radio:checked { background: #3584e4; color: #ffffff; border-color: #3584e4; }
+/* Więcej warstw i kontrastu: ciemne tło, jaśniejsze panele, wyraźne linie. */
+.t-crystal .c-window { background: #121318; border-color: rgba(255, 255, 255, 0.16); }
+.t-crystal .c-side { background: linear-gradient(180deg, #232631, #1a1c23); border-right-color: rgba(255, 255, 255, 0.12); }
+.t-crystal .c-titlebar { background: #1d1f27; }
+.t-crystal .c-headline { margin: 14px 22px 0 22px; padding: 14px 20px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: radial-gradient(circle at 92% 30%, rgba(242, 87, 207, 0.35), transparent 40%), linear-gradient(110deg, #24406b, #262a38 70%); }
+.t-crystal .c-subtitle { color: rgba(255, 255, 255, 0.85); font-size: 15px; }
+.t-crystal .c-card, .t-crystal button.c-choice, .t-crystal checkbutton.c-option, .t-crystal .c-panel { background: #232630; border: 1px solid rgba(255, 255, 255, 0.16); }
+.t-crystal button.c-choice:hover, .t-crystal checkbutton.c-option:hover { background: #2a2e3a; }
+.t-crystal button.c-choice:checked, .t-crystal checkbutton.c-option:checked { background: #1f3a63; border-color: #4a9bff; box-shadow: 0 0 0 1px #4a9bff; }
+.t-crystal .c-head { background: #2b2f3b; }
+.t-crystal .c-hint { background: #1b2a42; border: 1px solid rgba(74, 155, 255, 0.45); color: #d5e6ff; }
+.t-crystal .c-nav { border-top: 1px solid rgba(255, 255, 255, 0.10); background: #181a20; }

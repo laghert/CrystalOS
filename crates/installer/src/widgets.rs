@@ -95,7 +95,7 @@ pub fn choice_with(prefix: &impl IsA<gtk::Widget>, title: &str, note: &str, on: 
     mark.add_css_class("c-mark");
     mark.set_valign(gtk::Align::Center);
     inner.append(&mark);
-    let button = gtk::ToggleButton::builder().child(&inner).active(on).hexpand(true).css_classes(["c-choice"]).build();
+    let button = gtk::ToggleButton::builder().child(&inner).active(on).hexpand(true).vexpand(true).css_classes(["c-choice"]).build();
     button.set_group(group);
     button.update_property(&[gtk::accessible::Property::Label(title)]);
     button.connect_toggled(move |b| set(b.is_active()));
@@ -109,8 +109,12 @@ pub fn badge(text: &str, colour: &str) -> gtk::Label {
 
 /// Siatka o równych kolumnach.
 pub fn grid(columns: usize, children: impl IntoIterator<Item = gtk::Widget>) -> gtk::Grid {
-    let grid = gtk::Grid::builder().row_spacing(10).column_spacing(10).column_homogeneous(true).build();
+    let grid = gtk::Grid::builder().row_spacing(12).column_spacing(12).column_homogeneous(true).build();
     for (i, child) in children.into_iter().enumerate() {
+        // Kafle rosną razem z miejscem, ale nie w nieskończoność.
+        if child.has_css_class("c-choice") {
+            child.set_size_request(-1, 68);
+        }
         grid.attach(&child, (i % columns) as i32, (i / columns) as i32, 1, 1);
     }
     grid
