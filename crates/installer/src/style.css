@@ -1,0 +1,17 @@
+/* Instalator CrystalOS: fiolet z logo na ciemnym tle. */
+window.crystal-installer {
+  background: radial-gradient(circle at 85% 0%, #3a2470 0%, #171230 45%, #0e0c18 100%);
+  color: #f4f2ff;
+}
+.crystal-installer headerbar, .crystal-installer scrolledwindow, .crystal-installer viewport { background: none; }
+.crystal-header { padding: 16px 28px 4px 28px; }
+.crystal-dot { min-width: 8px; min-height: 8px; border-radius: 99px; background: #3f3864; transition: all 250ms ease; }
+.crystal-dot.done { background: #8e3fc4; }
+.crystal-dot.current { min-width: 28px; background: linear-gradient(90deg, #f257cf, #8e3fc4); }
+.crystal-bubble { background: #ffffff; color: #2e2468; border-radius: 18px; padding: 10px 16px; font-weight: 700; }
+.crystal-installer .crystal-nav { border: none; padding: 14px 28px 20px 28px; }
+.crystal-installer button.suggested-action { background: linear-gradient(90deg, #f257cf, #8e3fc4); color: #ffffff; }
+.crystal-installer list.boxed-list { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 16px; }
+.crystal-installer switch:checked { background: #c04fcf; }
+.crystal-installer .crystal-choice:checked { border-color: #f257cf; background: rgba(242, 87, 207, 0.12); }
+.crystal-installer progressbar.crystal-progress > trough > progress { background: linear-gradient(90deg, #8e3fc4, #f257cf); }

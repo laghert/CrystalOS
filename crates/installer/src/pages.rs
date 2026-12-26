@@ -1,3 +1,4 @@
+use crate::aksel::Aksel;
 use crate::system;
 use adw::prelude::*;
 use crystalos_core::catalog::Catalog;
@@ -24,7 +25,9 @@ struct Ui {
     title: gtk::Label,
     subtitle: gtk::Label,
     step: gtk::Label,
-    steps: Vec<(gtk::Box, gtk::Image)>,
+    steps: Vec<gtk::Box>,
+    aksel: Aksel,
+    bubble: gtk::Label,
     back: gtk::Button,
     next: gtk::Button,
     page: Cell<usize>,
@@ -156,7 +159,9 @@ pub fn build(app: &adw::Application, live: bool) {
         title: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["crystal-title"]).build(),
         subtitle: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build(),
         step: gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).build(),
-        steps: PAGES.iter().map(|p| step_row(p.2)).collect(),
+        steps: PAGES.iter().map(|p| dot(p.2)).collect(),
+        aksel: Aksel::new(),
+        bubble: gtk::Label::builder().wrap(true).max_width_chars(26).justify(gtk::Justification::Center).halign(gtk::Align::Center).css_classes(["crystal-bubble"]).build(),
         back: gtk::Button::with_label("Wstecz"),
         next: gtk::Button::builder().label("Dalej").css_classes(["suggested-action"]).build(),
         page: Cell::new(0),
@@ -182,16 +187,30 @@ pub fn build(app: &adw::Application, live: bool) {
         ui.stack.add_named(p, Some(&i.to_string()));
     }
 
-    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).width_request(264).css_classes(["crystal-side"]).build();
-    side.append(&gtk::Label::builder().label("CrystalOS").xalign(0.0).margin_start(12).margin_bottom(18).css_classes(["crystal-brand"]).build());
-    for (row, _) in &ui.steps {
-        side.append(row);
+    let header = gtk::Box::builder().spacing(14).css_classes(["crystal-header"]).build();
+    let logo = gtk::Picture::for_paintable(&gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(include_bytes!("../assets/logo.png"))).expect("wbudowany PNG"));
+    logo.set_can_shrink(true);
+    logo.set_size_request(153, 36);
+    logo.set_halign(gtk::Align::Start);
+    logo.set_alternative_text(Some("CrystalOS"));
+    header.append(&logo);
+    let dots = gtk::Box::builder().spacing(7).hexpand(true).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+    for d in &ui.steps {
+        dots.append(d);
     }
-    let filler = gtk::Box::builder().vexpand(true).build();
-    side.append(&filler);
+    header.append(&dots);
     if !live {
-        side.append(&gtk::Label::builder().label("TRYB NA SUCHO").css_classes(["warning", "heading"]).build());
+        header.append(&gtk::Label::builder().label("TRYB NA SUCHO").css_classes(["warning", "heading"]).build());
     }
+
+    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::End).margin_end(20).width_request(300).build();
+    ui.aksel.set_size_request(300, 300);
+    side.append(&ui.bubble);
+    side.append(&ui.aksel);
+    let click = gtk::GestureClick::new();
+    let u = ui.clone();
+    click.connect_released(move |_, _, _, _| say(&u, "party", "Hihi! To łaskocze!"));
+    ui.aksel.add_controller(click);
 
     let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
     for l in [&ui.step, &ui.title, &ui.subtitle] {
@@ -212,12 +231,15 @@ pub fn build(app: &adw::Application, live: bool) {
     ui.error.set_margin_end(24);
     main.append(&ui.error);
     main.append(&nav);
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    root.append(&side);
-    root.append(&main);
-
-    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&root).default_width(1024).default_height(720).width_request(360).height_request(300).build();
-    // Mały ekran albo duże skalowanie: lista kroków znika, numer kroku zostaje w nagłówku.
+    let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    middle.set_vexpand(true);
+    middle.append(&main);
+    middle.append(&side);
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    root.append(&header);
+    root.append(&middle);
+    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&root).default_width(1024).default_height(720).width_request(360).height_request(300).css_classes(["crystal-installer"]).build();
+    // Mały ekran albo duże skalowanie: Aksel ustępuje miejsca formularzom.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 900.0, adw::LengthUnit::Px));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
     win.add_breakpoint(narrow);
@@ -262,14 +284,17 @@ fn show(ui: &Rc<Ui>, page: usize) {
     ui.title.set_label(title);
     ui.subtitle.set_label(subtitle);
     ui.step.set_label(&format!("Krok {} z {}", page + 1, PAGES.len()));
-    for (i, (row, icon)) in ui.steps.iter().enumerate() {
-        row.set_css_classes(match i.cmp(&page) {
-            std::cmp::Ordering::Less => &["crystal-step", "done"],
-            std::cmp::Ordering::Equal => &["crystal-step", "current"],
-            std::cmp::Ordering::Greater => &["crystal-step"],
+    for (i, dot) in ui.steps.iter().enumerate() {
+        dot.set_css_classes(match i.cmp(&page) {
+            std::cmp::Ordering::Less => &["crystal-dot", "done"],
+            std::cmp::Ordering::Equal => &["crystal-dot", "current"],
+            std::cmp::Ordering::Greater => &["crystal-dot"],
         });
-        icon.set_icon_name(Some(if i < page { "object-select-symbolic" } else { "media-record-symbolic" }));
-        icon.set_opacity(if i < page { 1.0 } else { 0.35 });
+    }
+    let (anim, text) = MOODS[page];
+    say(ui, anim, text);
+    if let Some(child) = ui.stack.visible_child() {
+        calcite::motion::fade_in(&child);
     }
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
@@ -293,12 +318,36 @@ fn set_error(ui: &Ui, text: &str) {
     ui.error.set_visible(!text.is_empty());
 }
 
-fn step_row(name: &str) -> (gtk::Box, gtk::Image) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    let icon = gtk::Image::builder().pixel_size(14).build();
-    row.append(&icon);
-    row.append(&gtk::Label::new(Some(name)));
-    (row, icon)
+fn dot(name: &str) -> gtk::Box {
+    gtk::Box::builder().css_classes(["crystal-dot"]).valign(gtk::Align::Center).tooltip_text(name).build()
+}
+
+/// Co Aksel robi i mówi na kolejnych stronach.
+const MOODS: [(&str, &str); 9] = [
+    ("wave", "Cześć! Pomogę Ci się rozgościć."),
+    ("listen", "Nasłuchuję sieci…"),
+    ("badge", "Jak masz na imię?"),
+    ("think", "Który pulpit wybierasz?"),
+    ("think", "Sprawdzę, czy coś trzeba dołożyć."),
+    ("measure", "Zmierzę Twój dysk."),
+    ("party", "Co jeszcze zainstalować?"),
+    ("serious", "Przeczytaj uważnie, zanim zainstalujesz."),
+    ("fetch", "Pobieram pliki z serwera."),
+];
+
+/// Animacje „na chwilę” wracają do spokojnej pozy.
+fn say(ui: &Ui, anim: &str, text: &str) {
+    ui.aksel.play(anim, matches!(anim, "wave" | "party").then_some("idle"));
+    ui.bubble.set_label(text);
+}
+
+fn password_mood(ui: &Ui) {
+    let length = ui.cfg.borrow().user.password.chars().count();
+    match length {
+        0 => say(ui, "badge", "Teraz hasło. Nie będę patrzył."),
+        1..8 => say(ui, "weak", "Trochę krótkie. Dodaj kilka znaków."),
+        _ => say(ui, "strong", "Mocne jak kryształ!"),
+    }
 }
 
 fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
@@ -482,6 +531,15 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
     pw.connect_changed(move |r| u.cfg.borrow_mut().user.password = r.text().into());
     g.add(&pw);
     g.add(&ui.password2);
+    // Przy wpisywaniu hasła Aksel zasłania oczy; po wyjściu z pola ocenia długość.
+    for field in [&pw, &ui.password2] {
+        let focus = gtk::EventControllerFocus::new();
+        let u = ui.clone();
+        focus.connect_enter(move |_| say(&u, "cover", "Nie patrzę!"));
+        let u = ui.clone();
+        focus.connect_leave(move |_| password_mood(&u));
+        field.add_controller(focus);
+    }
     let u = ui.clone();
     entry(&g, "Nazwa komputera", "crystal", move |t| u.cfg.borrow_mut().hostname = t.into());
     body.append(&g);
@@ -863,12 +921,26 @@ fn install(ui: &Rc<Ui>) {
     let ui = ui.clone();
     gtk::glib::spawn_future_local(async move {
         let mut failed: Option<String> = None;
+        let mut stage = 0;
         while let Ok(ev) = rx.recv().await {
             match ev {
                 Event::Line(line) => {
                     let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                     match v["type"].as_str() {
-                        Some("step") => view.set_step(v["title"].as_str().unwrap_or(""), v["fraction"].as_f64().unwrap_or(0.0)),
+                        Some("step") => {
+                            let fraction = v["fraction"].as_f64().unwrap_or(0.0);
+                            view.set_step(v["title"].as_str().unwrap_or(""), fraction);
+                            // Pobieranie, potem cierpliwe czekanie, potem budowanie wieży.
+                            let next = if fraction < 0.35 { 0 } else if fraction < 0.62 { 1 } else { 2 };
+                            if next != stage {
+                                stage = next;
+                                if next == 1 {
+                                    say(&ui, "wait", "Prosimy o cierpliwość. Poczekam z Tobą.");
+                                } else {
+                                    say(&ui, "tower", "Układam system, klocek po klocku.");
+                                }
+                            }
+                        }
                         Some("log") => view.log(v["line"].as_str().unwrap_or("")),
                         Some("error") => failed = v["message"].as_str().map(str::to_string),
                         Some("done") => {}
@@ -877,6 +949,7 @@ fn install(ui: &Rc<Ui>) {
                 }
                 Event::Exit(ok) => {
                     if ok {
+                        say(&ui, "party", "Gotowe! Udało się.");
                         view.set_step(if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." }, 1.0);
                         let b = gtk::Button::builder().label(if ui.live { "Uruchom ponownie" } else { "Zamknij" }).css_classes(["suggested-action", "pill"]).build();
                         let ui = ui.clone();
@@ -889,6 +962,7 @@ fn install(ui: &Rc<Ui>) {
                         });
                         buttons.append(&b);
                     } else {
+                        say(&ui, "error", "Coś poszło nie tak. Zajrzyj w szczegóły.");
                         let message = failed.take().unwrap_or_else(|| "Nie udało się uruchomić instalatora.".into());
                         view.set_step(&format!("Instalacja przerwana: {message}"), 0.0);
                         view.log(&message);
