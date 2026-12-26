@@ -94,5 +94,10 @@ done
 ((missing == 0))
 # Przeglądarkę wybiera się w instalatorze (Flatpak); druga kopia w obrazie tylko by się myliła.
 dnf -y remove firefox firefox-langpacks
+# RPM Fusion (m.in. Steam i kodeki) dla pakietów doinstalowywanych na komputerze. Dopiero na końcu,
+# żeby nie zmieniać tego, z czego składa się sam obraz.
+dnf -y install \
+    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
 dnf clean all
 rm -rf /var/cache/* /var/log/* /var/lib/dnf
