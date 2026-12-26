@@ -56,7 +56,9 @@ window.crystal-installer { background: #35166e; color: #ffffff; }
 }
 .crystal-installer entry.crystal-field.big { min-height: 64px; font-size: 25px; }
 .crystal-installer entry.crystal-field:focus-within { border-color: #f23fc4; box-shadow: 0 6px 0 #2a0f5c, 0 0 0 6px rgba(255, 159, 214, 0.55); }
-.crystal-installer entry.crystal-field image { color: #8e3fc4; margin: 0 4px; }
+.crystal-installer entry.crystal-field image { -gtk-icon-size: 30px; opacity: 1; }
+.crystal-installer entry.crystal-field image.left { margin-right: 14px; }
+.crystal-installer entry.crystal-field image.right { margin-left: 14px; }
 .crystal-installer entry.crystal-field placeholder { color: #a49cc8; font-weight: 600; }
 .crystal-gem { min-height: 16px; border-radius: 5px 12px; background: rgba(42, 15, 92, 0.45); border: 3px solid #2a0f5c; transition: all 220ms ease; }
 .crystal-gem.on { background: linear-gradient(135deg, #ffc7e8, #f257cf 55%, #8e3fc4); box-shadow: 0 0 12px rgba(255, 140, 220, 0.9); }
@@ -68,7 +70,6 @@ window.crystal-installer { background: #35166e; color: #ffffff; }
 }
 .crystal-installer button.crystal-option:hover { margin-top: -2px; margin-bottom: 9px; box-shadow: 0 9px 0 #2a0f5c; }
 .crystal-installer button.crystal-option:checked { background: linear-gradient(135deg, #fff1fa, #ffc7ea); }
-.crystal-option-icon { font-size: 28px; }
 .crystal-option-title { font-size: 16px; font-weight: 900; }
 .crystal-option-note { font-size: 12px; font-weight: 700; opacity: 0.7; }
 .crystal-option-state { font-size: 13px; font-weight: 900; border-radius: 99px; padding: 4px 11px; background: #d9d4ee; }

@@ -552,9 +552,21 @@ fn connect_dialog(parent: &adw::ActionRow, ssid: &str, secured: bool, status: &a
     dialog.present(Some(parent));
 }
 
+/// Własne ikony w stylu instalatora (assets/ikony), wbudowane w program.
+fn icon(png: &'static [u8]) -> gtk::gdk::Texture {
+    gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(png)).expect("wbudowany PNG")
+}
+
+macro_rules! ikona {
+    ($name:literal) => {
+        icon(include_bytes!(concat!("../assets/ikony/", $name, ".png")))
+    };
+}
+
 fn password_entry(placeholder: &str) -> gtk::Entry {
     let entry = gtk::Entry::builder().placeholder_text(placeholder).visibility(false).input_purpose(gtk::InputPurpose::Password).hexpand(true).css_classes(["crystal-field"]).build();
-    entry.set_icon_from_icon_name(gtk::EntryIconPosition::Secondary, Some("view-reveal-symbolic"));
+    entry.set_icon_from_paintable(gtk::EntryIconPosition::Secondary, Some(&ikona!("oko")));
+    entry.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, Some("Pokaż albo ukryj hasło"));
     entry
 }
 
@@ -590,9 +602,10 @@ fn field(title: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
 }
 
 /// Duży kafel włącz/wyłącz z ikoną i opisem.
-fn option_card(icon: &str, title: &str, note: &str, on: bool, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let symbol = gtk::Label::builder().label(icon).css_classes(["crystal-option-icon"]).build();
+fn option_card(picture: &gtk::gdk::Texture, title: &str, note: &str, on: bool, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let symbol = gtk::Image::from_paintable(Some(picture));
+    symbol.set_pixel_size(40);
     let texts = gtk::Box::new(gtk::Orientation::Vertical, 1);
     texts.set_hexpand(true);
     texts.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-option-title"]).build());
@@ -617,9 +630,9 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
 
     let full = gtk::Entry::builder().text(&user.full_name).placeholder_text("np. Ola Nowak").activates_default(true).css_classes(["crystal-field", "big"]).build();
     let login = gtk::Entry::builder().text(&user.name).placeholder_text("ola").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
-    login.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some("avatar-default-symbolic"));
+    login.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(&ikona!("osoba")));
     let host = gtk::Entry::builder().text("crystal").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
-    host.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some("computer-symbolic"));
+    host.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(&ikona!("komputer")));
     body.append(&field("Jak masz na imię?", &full));
     let ids = gtk::Box::builder().spacing(14).homogeneous(true).build();
     ids.append(&field("Nazwa do logowania", &login));
@@ -647,9 +660,9 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
 
     let options = gtk::Box::builder().spacing(14).homogeneous(true).margin_top(4).build();
     let u = ui.clone();
-    options.append(&option_card("👑", "Administrator", "Może zmieniać system", user.admin, move |v| u.cfg.borrow_mut().user.admin = v));
+    options.append(&option_card(&ikona!("korona"), "Administrator", "Może zmieniać system", user.admin, move |v| u.cfg.borrow_mut().user.admin = v));
     let u = ui.clone();
-    options.append(&option_card("⚡", "Bez logowania", "Start prosto na pulpit", user.autologin, move |v| u.cfg.borrow_mut().user.autologin = v));
+    options.append(&option_card(&ikona!("piorun"), "Bez logowania", "Start prosto na pulpit", user.autologin, move |v| u.cfg.borrow_mut().user.autologin = v));
     body.append(&options);
 
     let u = ui.clone();
@@ -708,7 +721,8 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
         entry.connect_icon_press(move |e, _| {
             let show = !gtk::prelude::EntryExt::is_visible(e);
             e.set_visibility(show);
-            e.set_icon_from_icon_name(gtk::EntryIconPosition::Secondary, Some(if show { "view-conceal-symbolic" } else { "view-reveal-symbolic" }));
+            let eye = if show { ikona!("oko-zamkniete") } else { ikona!("oko") };
+            e.set_icon_from_paintable(gtk::EntryIconPosition::Secondary, Some(&eye));
             if show {
                 say(&u, "peek", "No dobra, zerknę jednym okiem…");
             } else {
