@@ -1,5 +1,6 @@
 use crate::aksel::Aksel;
 use crate::system;
+use crate::zywy::{Mood, Zywy};
 use adw::prelude::*;
 use crystalos_core::catalog::Catalog;
 use crystalos_core::config::{Disk, HomePartition, InstallConfig, User};
@@ -27,11 +28,13 @@ struct Ui {
     step: gtk::Label,
     steps: Vec<gtk::Box>,
     aksel: Aksel,
+    zywy: Zywy,
+    mascot: gtk::Stack,
     bubble: gtk::Label,
     back: gtk::Button,
     next: gtk::Button,
     page: Cell<usize>,
-    password2: adw::PasswordEntryRow,
+    password2: gtk::Entry,
     advanced: Cell<bool>,
     confirm: gtk::CheckButton,
     summary: gtk::Box,
@@ -73,13 +76,6 @@ fn column() -> gtk::Box {
 
 fn group(title: &str, description: &str) -> adw::PreferencesGroup {
     adw::PreferencesGroup::builder().title(title).description(description).build()
-}
-
-fn entry(g: &adw::PreferencesGroup, title: &str, value: &str, set: impl Fn(&str) + 'static) -> adw::EntryRow {
-    let row = adw::EntryRow::builder().title(title).text(value).build();
-    row.connect_changed(move |r| set(&r.text()));
-    g.add(&row);
-    row
 }
 
 fn switch(g: &adw::PreferencesGroup, title: &str, subtitle: &str, value: bool, set: impl Fn(bool) + 'static) -> adw::SwitchRow {
@@ -161,11 +157,13 @@ pub fn build(app: &adw::Application, live: bool) {
         step: gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).build(),
         steps: PAGES.iter().map(|p| dot(p.2)).collect(),
         aksel: Aksel::new(),
+        zywy: Zywy::new(),
+        mascot: gtk::Stack::new(),
         bubble: gtk::Label::builder().wrap(true).max_width_chars(26).justify(gtk::Justification::Center).halign(gtk::Align::Center).css_classes(["crystal-bubble"]).build(),
         back: gtk::Button::with_label("Wstecz"),
         next: gtk::Button::builder().label("Dalej").css_classes(["suggested-action"]).build(),
         page: Cell::new(0),
-        password2: adw::PasswordEntryRow::builder().title("Powtórz hasło").build(),
+        password2: password_entry("Wpisz jeszcze raz"),
         advanced: Cell::new(false),
         confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["crystal-danger"]).build(),
         summary: column(),
@@ -207,8 +205,12 @@ pub fn build(app: &adw::Application, live: bool) {
 
     let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::End).margin_start(20).width_request(380).margin_bottom(20).build();
     ui.aksel.set_size_request(380, 380);
+    ui.zywy.set_size_request(380, 420);
+    ui.mascot.add_named(&ui.aksel, Some("klatki"));
+    ui.mascot.add_named(&ui.zywy, Some("zywy"));
+    ui.mascot.set_transition_type(gtk::StackTransitionType::Crossfade);
     side.append(&ui.bubble);
-    side.append(&ui.aksel);
+    side.append(&ui.mascot);
     let click = gtk::GestureClick::new();
     let u = ui.clone();
     click.connect_released(move |_, _, _, _| say(&u, "party", "Hihi! To łaskocze!"));
@@ -244,7 +246,7 @@ pub fn build(app: &adw::Application, live: bool) {
     root.append(&middle);
     let stage = gtk::Overlay::new();
     stage.set_child(Some(&crate::scena::Scena::new()));
-    stage.add_overlay(&root);
+    stage.add_overlay(&crate::skala::Skala::new(&root));
     let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&stage).default_width(1024).default_height(720).width_request(360).height_request(300).css_classes(["crystal-installer"]).build();
     // Mały ekran albo duże skalowanie: Aksel ustępuje miejsca formularzom.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 900.0, adw::LengthUnit::Px));
@@ -298,6 +300,7 @@ fn show(ui: &Rc<Ui>, page: usize) {
             std::cmp::Ordering::Greater => &["crystal-dot"],
         });
     }
+    ui.mascot.set_visible_child_name(if page == 2 { "zywy" } else { "klatki" });
     let (anim, text) = MOODS[page];
     say(ui, anim, text);
     if let Some(child) = ui.stack.visible_child() {
@@ -345,16 +348,15 @@ const MOODS: [(&str, &str); 9] = [
 /// Animacje „na chwilę” wracają do spokojnej pozy.
 fn say(ui: &Ui, anim: &str, text: &str) {
     ui.aksel.play(anim, matches!(anim, "wave" | "party").then_some("idle"));
+    ui.zywy.set_mood(match anim {
+        "cover" => Mood::Cover,
+        "peek" => Mood::Peek,
+        "weak" => Mood::Weak,
+        "strong" => Mood::Strong,
+        "party" => Mood::Happy,
+        _ => Mood::Card,
+    });
     ui.bubble.set_label(text);
-}
-
-fn password_mood(ui: &Ui) {
-    let length = ui.cfg.borrow().user.password.chars().count();
-    match length {
-        0 => say(ui, "badge", "Teraz hasło. Nie będę patrzył."),
-        1..8 => say(ui, "weak", "Trochę krótkie. Dodaj kilka znaków."),
-        _ => say(ui, "strong", "Mocne jak kryształ!"),
-    }
 }
 
 fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
@@ -550,46 +552,196 @@ fn connect_dialog(parent: &adw::ActionRow, ssid: &str, secured: bool, status: &a
     dialog.present(Some(parent));
 }
 
-fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
-    let g = group("", "");
-    let (name, full) = (ui.cfg.borrow().user.name.clone(), ui.cfg.borrow().user.full_name.clone());
-    let u = ui.clone();
-    let first = entry(&g, "Imię", &full, move |t| u.cfg.borrow_mut().user.full_name = t.into());
-    let u = ui.clone();
-    let login = entry(&g, "Nazwa konta (małe litery, bez spacji)", &name, move |t| u.cfg.borrow_mut().user.name = t.into());
-    // Nazwa konta podąża za imieniem, dopóki ktoś nie zmieni jej ręcznie.
-    let suggested = RefCell::new(name);
-    first.connect_changed(move |r| {
-        if login.text() == suggested.borrow().as_str() {
-            let new = system::username_from(&r.text());
-            suggested.replace(new.clone());
-            login.set_text(&new);
-        }
-    });
-    let pw = adw::PasswordEntryRow::builder().title("Hasło").build();
-    let u = ui.clone();
-    pw.connect_changed(move |r| u.cfg.borrow_mut().user.password = r.text().into());
-    g.add(&pw);
-    g.add(&ui.password2);
-    // Przy wpisywaniu hasła Aksel zasłania oczy; po wyjściu z pola ocenia długość.
-    for field in [&pw, &ui.password2] {
-        let focus = gtk::EventControllerFocus::new();
-        let u = ui.clone();
-        focus.connect_enter(move |_| say(&u, "cover", "Nie patrzę!"));
-        let u = ui.clone();
-        focus.connect_leave(move |_| password_mood(&u));
-        field.add_controller(focus);
+fn password_entry(placeholder: &str) -> gtk::Entry {
+    let entry = gtk::Entry::builder().placeholder_text(placeholder).visibility(false).input_purpose(gtk::InputPurpose::Password).hexpand(true).css_classes(["crystal-field"]).build();
+    entry.set_icon_from_icon_name(gtk::EntryIconPosition::Secondary, Some("view-reveal-symbolic"));
+    entry
+}
+
+/// Siła hasła w skali 0–5: długość i różnorodność znaków.
+fn strength(password: &str) -> usize {
+    let length = password.chars().count();
+    if length == 0 {
+        return 0;
     }
+    let kinds = [
+        password.chars().any(char::is_lowercase),
+        password.chars().any(char::is_uppercase),
+        password.chars().any(char::is_numeric),
+        password.chars().any(|c| !c.is_alphanumeric()),
+    ]
+    .into_iter()
+    .filter(|k| *k)
+    .count();
+    let score = usize::from(length >= 6) + usize::from(length >= 10) + usize::from(length >= 14) + kinds.saturating_sub(1);
+    score.clamp(1, 5)
+}
+
+const STRENGTH: [&str; 6] = ["", "Bardzo słabe", "Słabe", "Może być", "Mocne", "Jak kryształ!"];
+
+/// Nagłówek pola nad kontrolką, powiązany z nią dla czytnika ekranu.
+fn field(title: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 7);
+    let label = gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-field-title"]).build();
+    label.set_mnemonic_widget(Some(control));
+    column.append(&label);
+    column.append(control);
+    column
+}
+
+/// Duży kafel włącz/wyłącz z ikoną i opisem.
+fn option_card(icon: &str, title: &str, note: &str, on: bool, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let symbol = gtk::Label::builder().label(icon).css_classes(["crystal-option-icon"]).build();
+    let texts = gtk::Box::new(gtk::Orientation::Vertical, 1);
+    texts.set_hexpand(true);
+    texts.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-option-title"]).build());
+    texts.append(&gtk::Label::builder().label(note).xalign(0.0).wrap(true).max_width_chars(20).css_classes(["crystal-option-note"]).build());
+    let state = gtk::Label::builder().label(if on { "TAK" } else { "NIE" }).css_classes(["crystal-option-state"]).valign(gtk::Align::Center).build();
+    row.append(&symbol);
+    row.append(&texts);
+    row.append(&state);
+    let button = gtk::ToggleButton::builder().child(&row).active(on).hexpand(true).css_classes(["crystal-option"]).build();
+    button.connect_toggled(move |b| {
+        state.set_label(if b.is_active() { "TAK" } else { "NIE" });
+        set(b.is_active());
+    });
+    button
+}
+
+fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
+    let user = ui.cfg.borrow().user.clone();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    body.set_margin_end(24);
+    body.set_margin_start(8);
+
+    let full = gtk::Entry::builder().text(&user.full_name).placeholder_text("np. Ola Nowak").activates_default(true).css_classes(["crystal-field", "big"]).build();
+    let login = gtk::Entry::builder().text(&user.name).placeholder_text("ola").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
+    login.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some("avatar-default-symbolic"));
+    let host = gtk::Entry::builder().text("crystal").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
+    host.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some("computer-symbolic"));
+    body.append(&field("Jak masz na imię?", &full));
+    let ids = gtk::Box::builder().spacing(14).homogeneous(true).build();
+    ids.append(&field("Nazwa do logowania", &login));
+    ids.append(&field("Nazwa komputera", &host));
+    body.append(&ids);
+
+    let password = password_entry("Wymyśl hasło");
+    password.set_text(&user.password);
+    let again = ui.password2.clone();
+    again.set_text(&user.password);
+    let pair = gtk::Box::builder().spacing(14).homogeneous(true).build();
+    pair.append(&field("Hasło", &password));
+    pair.append(&field("Powtórz hasło", &again));
+    body.append(&pair);
+
+    // Pięć kryształów siły i jedno zdanie, co z hasłem.
+    let meter = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+    let gems: Vec<gtk::Box> = (0..5).map(|_| gtk::Box::builder().css_classes(["crystal-gem"]).hexpand(true).build()).collect();
+    for gem in &gems {
+        meter.append(gem);
+    }
+    let verdict = gtk::Label::builder().width_chars(24).xalign(1.0).css_classes(["crystal-verdict"]).build();
+    meter.append(&verdict);
+    body.append(&meter);
+
+    let options = gtk::Box::builder().spacing(14).homogeneous(true).margin_top(4).build();
     let u = ui.clone();
-    entry(&g, "Nazwa komputera", "crystal", move |t| u.cfg.borrow_mut().hostname = t.into());
-    body.append(&g);
-    let o = group("Opcje", "");
+    options.append(&option_card("👑", "Administrator", "Może zmieniać system", user.admin, move |v| u.cfg.borrow_mut().user.admin = v));
     let u = ui.clone();
-    switch(&o, "Administrator", "Może instalować sterowniki i zmieniać system", true, move |v| u.cfg.borrow_mut().user.admin = v);
+    options.append(&option_card("⚡", "Bez logowania", "Start prosto na pulpit", user.autologin, move |v| u.cfg.borrow_mut().user.autologin = v));
+    body.append(&options);
+
     let u = ui.clone();
-    switch(&o, "Logowanie automatyczne", "Bez pytania o hasło przy starcie", false, move |v| u.cfg.borrow_mut().user.autologin = v);
-    body.append(&o);
+    let (p, a) = (password.clone(), again.clone());
+    let review: Rc<dyn Fn()> = Rc::new(move || {
+        let (first, second) = (p.text(), a.text());
+        let score = strength(&first);
+        for (i, gem) in gems.iter().enumerate() {
+            gem.set_css_classes(if i < score { &["crystal-gem", "on"] } else { &["crystal-gem"] });
+        }
+        let (words, class) = if first.is_empty() {
+            (String::new(), "")
+        } else if second.is_empty() {
+            (STRENGTH[score].to_string(), "")
+        } else if first == second {
+            (format!("{} ✓ pasują", STRENGTH[score]), "ok")
+        } else {
+            ("Hasła się różnią".to_string(), "bad")
+        };
+        verdict.set_label(&words);
+        verdict.set_css_classes(&["crystal-verdict", class]);
+        u.cfg.borrow_mut().user.password = first.into();
+    });
+    review();
+
+    let u = ui.clone();
+    let card = move |u: &Ui| {
+        let cfg = u.cfg.borrow();
+        u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
+    };
+    card(&u);
+    // Nazwa konta podąża za imieniem, dopóki ktoś nie zmieni jej ręcznie.
+    let suggested = RefCell::new(user.name.clone());
+    let (u, login_field) = (ui.clone(), login.clone());
+    full.connect_changed(move |f| {
+        u.cfg.borrow_mut().user.full_name = f.text().into();
+        if login_field.text() == suggested.borrow().as_str() {
+            let new = system::username_from(&f.text());
+            suggested.replace(new.clone());
+            login_field.set_text(&new);
+        }
+        card(&u);
+    });
+    let u = ui.clone();
+    login.connect_changed(move |f| {
+        u.cfg.borrow_mut().user.name = f.text().into();
+        let cfg = u.cfg.borrow();
+        u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
+    });
+    let u = ui.clone();
+    host.connect_changed(move |f| u.cfg.borrow_mut().hostname = f.text().into());
+
+    for entry in [&password, &again] {
+        // Oko w polu pokazuje hasło, a Aksel wtedy podgląda jednym okiem.
+        let u = ui.clone();
+        entry.connect_icon_press(move |e, _| {
+            let show = !gtk::prelude::EntryExt::is_visible(e);
+            e.set_visibility(show);
+            e.set_icon_from_icon_name(gtk::EntryIconPosition::Secondary, Some(if show { "view-conceal-symbolic" } else { "view-reveal-symbolic" }));
+            if show {
+                say(&u, "peek", "No dobra, zerknę jednym okiem…");
+            } else {
+                say(&u, "cover", "Nie patrzę!");
+            }
+        });
+        let review = review.clone();
+        entry.connect_changed(move |_| review());
+        let focus = gtk::EventControllerFocus::new();
+        let (u, e) = (ui.clone(), entry.clone());
+        focus.connect_enter(move |_| {
+            if gtk::prelude::EntryExt::is_visible(&e) {
+                say(&u, "peek", "No dobra, zerknę jednym okiem…");
+            } else {
+                say(&u, "cover", "Nie patrzę!");
+            }
+        });
+        let (u, p) = (ui.clone(), password.clone());
+        focus.connect_leave(move |_| match strength(&p.text()) {
+            0 => say(&u, "badge", "Teraz hasło. Nie będę patrzył."),
+            1..=2 => say(&u, "weak", "Trochę słabe. Dłuższe będzie lepsze."),
+            3 => say(&u, "badge", "Może być. Cyfra albo znak pomoże."),
+            _ => say(&u, "strong", "Mocne jak kryształ!"),
+        });
+        entry.add_controller(focus);
+    }
+    // Tylko do zrzutów ekranu w trybie na sucho.
+    if !ui.live && std::env::var_os("CRYSTALOS_FOCUS").is_some() {
+        let p = password.clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
+            p.grab_focus();
+        });
+    }
     scrolled(&body)
 }
 

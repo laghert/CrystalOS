@@ -5,6 +5,8 @@ mod aksel;
 mod klatki;
 mod pages;
 mod scena;
+mod skala;
+mod zywy;
 mod system;
 
 use adw::prelude::*;

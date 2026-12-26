@@ -47,3 +47,29 @@ window.crystal-installer { background: #35166e; color: #ffffff; }
 .crystal-pill > button label, .crystal-pill > button arrow { color: #2a0f5c; }
 .crystal-installer .crystal-badge { background: #2a0f5c; color: #ffd35c; border-radius: 99px; padding: 7px 16px; }
 .crystal-installer .crystal-size { background: rgba(42, 15, 92, 0.85); color: #ffffff; border-radius: 99px; padding: 7px 14px; }
+
+/* Konto: duże pola, kryształy siły i kafle opcji. */
+.crystal-field-title { font-size: 14px; font-weight: 800; color: #ffffff; text-shadow: 0 2px 0 rgba(42, 15, 92, 0.55); }
+.crystal-installer entry.crystal-field {
+  min-height: 50px; padding: 0 16px; border-radius: 18px; border: 4px solid #2a0f5c; background: #ffffff; color: #2a0f5c;
+  font-size: 17px; font-weight: 800; box-shadow: 0 6px 0 rgba(42, 15, 92, 0.55); outline: none; transition: all 120ms ease;
+}
+.crystal-installer entry.crystal-field.big { min-height: 64px; font-size: 25px; }
+.crystal-installer entry.crystal-field:focus-within { border-color: #f23fc4; box-shadow: 0 6px 0 #2a0f5c, 0 0 0 6px rgba(255, 159, 214, 0.55); }
+.crystal-installer entry.crystal-field image { color: #8e3fc4; margin: 0 4px; }
+.crystal-installer entry.crystal-field placeholder { color: #a49cc8; font-weight: 600; }
+.crystal-gem { min-height: 16px; border-radius: 5px 12px; background: rgba(42, 15, 92, 0.45); border: 3px solid #2a0f5c; transition: all 220ms ease; }
+.crystal-gem.on { background: linear-gradient(135deg, #ffc7e8, #f257cf 55%, #8e3fc4); box-shadow: 0 0 12px rgba(255, 140, 220, 0.9); }
+.crystal-verdict { font-weight: 900; font-size: 14px; color: #ffffff; text-shadow: 0 2px 0 rgba(42, 15, 92, 0.6); }
+.crystal-verdict.ok { color: #baff9e; } .crystal-verdict.bad { color: #ffd35c; }
+.crystal-installer button.crystal-option {
+  border-radius: 22px; border: 4px solid #2a0f5c; background: #ffffff; color: #2a0f5c; padding: 10px 14px;
+  box-shadow: 0 7px 0 #2a0f5c; margin-bottom: 7px; transition: all 100ms ease;
+}
+.crystal-installer button.crystal-option:hover { margin-top: -2px; margin-bottom: 9px; box-shadow: 0 9px 0 #2a0f5c; }
+.crystal-installer button.crystal-option:checked { background: linear-gradient(135deg, #fff1fa, #ffc7ea); }
+.crystal-option-icon { font-size: 28px; }
+.crystal-option-title { font-size: 16px; font-weight: 900; }
+.crystal-option-note { font-size: 12px; font-weight: 700; opacity: 0.7; }
+.crystal-option-state { font-size: 13px; font-weight: 900; border-radius: 99px; padding: 4px 11px; background: #d9d4ee; }
+.crystal-installer button.crystal-option:checked .crystal-option-state { background: #2a0f5c; color: #ffffff; }
