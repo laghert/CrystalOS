@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Kod 0, gdy do systemu doinstalowano pakiety (np. przez lpm albo LStore). Wtedy „bootc” odmawia
+# aktualizacji i cofania, a robi to „rpm-ostree”, zachowując te pakiety.
+rpm-ostree status --json | python3 -I -c '
+import json, sys
+keys = ("requested-packages", "requested-local-packages", "requested-base-removals",
+        "requested-base-local-replacements", "requested-modules")
+ds = json.load(sys.stdin)["deployments"]
+# Pierwsze wdrożenie to to, które czeka na restart; pakiet z --apply-live widać właśnie tam.
+sys.exit(0 if any(d.get(k) for d in ds[:1] + [d for d in ds if d.get("booted")] for k in keys) else 1)
+'

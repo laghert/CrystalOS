@@ -21,4 +21,7 @@ if [[ -f $bad ]] && grep -qxF "$remote" "$bad"; then
     echo "Pomijam $remote: ta wersja nie wystartowała."
     exit 0
 fi
+if "$(dirname "$0")/layered"; then
+    exec rpm-ostree upgrade
+fi
 exec bootc upgrade
