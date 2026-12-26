@@ -52,9 +52,39 @@ pub(super) fn region(ui: &Rc<Ui>) -> gtk::Box {
     zone.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
     zone.set_enable_search(true);
     zone.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
-    body.append(&grid(2, [
-        field(tr("Układ klawiatury"), "input-keyboard-symbolic", "slate", &keyboard).upcast(),
-        field(tr("Strefa czasowa"), "preferences-system-time-symbolic", "orange", &zone).upcast(),
-    ]));
+    // Pole do wypróbowania klawiatury, zanim przyjdzie wpisać hasło.
+    let test = entry("", tr("Wypróbuj: ą ę ł ż y z"));
+    test.remove_css_class("c-entry");
+    test.add_css_class("c-test");
+    test.set_activates_default(false);
+    test.update_property(&[gtk::accessible::Property::Label(tr("Test klawiatury"))]);
+
+    let clock = gtk::Label::builder().xalign(0.0).css_classes(["c-clock"]).build();
+    let tick: Rc<dyn Fn()> = {
+        let (ui, clock) = (ui.clone(), clock.downgrade());
+        Rc::new(move || {
+            let Some(clock) = clock.upgrade() else { return };
+            let zone = gtk::glib::TimeZone::new(Some(&ui.cfg.borrow().timezone));
+            let time = gtk::glib::DateTime::now(&zone).ok().and_then(|now| now.format("%H:%M").ok());
+            clock.set_label(&time.map_or_else(String::new, |t: gtk::glib::GString| trf("Teraz tam jest {time}", &[("time", &t)])));
+        })
+    };
+    tick();
+    let t = tick.clone();
+    zone.connect_selected_notify(move |_| t());
+    gtk::glib::timeout_add_seconds_local(1, move || {
+        tick();
+        gtk::glib::ControlFlow::Continue
+    });
+
+    let keys = field(tr("Układ klawiatury"), "input-keyboard-symbolic", "slate", &keyboard);
+    let time = field(tr("Strefa czasowa"), "preferences-system-time-symbolic", "orange", &zone);
+    if let Some(inside) = keys.last_child().and_downcast::<gtk::Box>() {
+        inside.append(&test);
+    }
+    if let Some(inside) = time.last_child().and_downcast::<gtk::Box>() {
+        inside.append(&clock);
+    }
+    body.append(&grid(2, [keys.upcast(), time.upcast()]));
     body
 }

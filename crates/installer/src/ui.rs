@@ -90,7 +90,7 @@ pub const PAGES: [(&str, &str, &str, &str, &str); 9] = [
 
 /// Rada dla początkującego pod każdym ekranem.
 const HINTS: [&str; 9] = [
-    "Język, klawiaturę i strefę czasową zmienisz później w Ustawieniach.",
+    "W instalatorze Alt+Shift przełącza klawiaturę: PL → US → DE → UA. Sprawdź ją w polu testowym.",
     "Kabel sieciowy jest najpewniejszy. Do pobrania jest kilka gigabajtów.",
     "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
     "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
@@ -159,6 +159,10 @@ pub fn refresh_size(ui: &Rc<Ui>) {
     if change != 0 {
         ui.delta.set_label(&format!("{}{}", if change > 0 { "+" } else { "−" }, size(change.unsigned_abs())));
         ui.delta.set_visible(true);
+        // Zdjęcie i ponowne dodanie klasy uruchamia animację od początku.
+        ui.size.remove_css_class("pulse");
+        let size = ui.size.clone();
+        gtk::glib::idle_add_local_once(move || size.add_css_class("pulse"));
         let u = ui.clone();
         let shown = ui.delta.label();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1800), move || {
@@ -541,7 +545,6 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     use crystalos_core::config as c;
     let cfg = ui.cfg.borrow();
     match page {
-        1 if ui.live && !system::online() => Err(tr("Brak internetu. Połącz się z siecią, aby pobrać system.").into()),
         2 => {
             c::validate_username(&cfg.user.name)?;
             c::validate_password(&cfg.user.password)?;
@@ -584,6 +587,25 @@ fn advance(ui: &Rc<Ui>) {
     let page = ui.page.get();
     if page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("how") {
         disk_step(ui, true);
+        return;
+    }
+    if page == 1 && ui.live {
+        ui.next.set_sensitive(false);
+        let u = ui.clone();
+        gtk::glib::spawn_future_local(async move {
+            let online = gtk::gio::spawn_blocking(system::online).await.unwrap_or(false);
+            u.next.set_sensitive(true);
+            // W międzyczasie można było się cofnąć albo nacisnąć „Dalej” drugi raz.
+            if u.page.get() != 1 {
+                return;
+            }
+            if online {
+                show(&u, 2);
+            } else {
+                set_error(&u, tr("Brak internetu. Połącz się z siecią, aby pobrać system."));
+                say(&u, Mood::Error, tr("Ojej, coś tu nie gra."));
+            }
+        });
         return;
     }
     if let Err(e) = check_page(ui, page) {

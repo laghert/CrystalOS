@@ -99,3 +99,6 @@ window.t-xp button.c-button.go { box-shadow: inset 0 0 0 2px #9ab5ec; }
 .t-xp .c-change, .t-xp .c-pill { background: linear-gradient(180deg, #ffffff, #d6d0c5); color: #000000; border: 1px solid #003c74; border-radius: 3px; }
 .t-xp .c-pill:checked { background: #c8d8f8; }
 .t-xp .c-tail { margin-top: -13px; }
+window.t-xp scrollbar { background: #f3f3ea; border: none; }
+window.t-xp scrollbar slider { min-width: 11px; min-height: 30px; border-radius: 3px; background: linear-gradient(90deg, #c8d8fc, #9db8f0); border: 1px solid #7f9fe8; }
+window.t-xp entry.c-test { background: #ffffff; color: #000000; border: 1px solid #7f9db9; border-radius: 0; padding: 0 6px; }

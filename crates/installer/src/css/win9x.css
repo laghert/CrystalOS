@@ -121,3 +121,13 @@ window.t-win9x .c-pill:checked { border-color: #000000 #ffffff #ffffff #000000; 
 .t-win9x .c-account { border-spacing: 3px; }
 .t-win9x .c-account .c-greeter { padding: 3px 12px 3px 4px; }
 .t-win9x .c-account .c-avatar { min-height: 36px; min-width: 36px; }
+window.t-win9x scrollbar { background: #dfdfdf; border: none; }
+window.t-win9x scrollbar slider { min-width: 14px; min-height: 28px; margin: 0; border-radius: 0; background: #c0c0c0; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; }
+window.t-win9x button.c-change { padding: 0 8px; }
+window.t-win9x entry.c-test { background: #ffffff; color: #000000; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; padding: 0 6px; }
+.t-win9x .c-clock { padding: 4px 2px; }
+/* Konto: ciaśniej, żeby podgląd logowania mieścił się w całości. */
+.t-win9x .c-account.c-page { padding-top: 4px; padding-bottom: 4px; }
+.t-win9x .c-account .c-head { padding-top: 0; }
+window.t-win9x .c-account entry.c-entry { min-height: 28px; }
+window.t-win9x .c-account button.c-choice { padding: 2px 6px; }

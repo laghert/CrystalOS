@@ -74,7 +74,10 @@ pub fn fill_summary(ui: &Rc<Ui>) {
     for (title, icon, colour, page, rows) in sections {
         let (outer, inside) = card(tr(title), icon, colour);
         if let Some(head) = outer.first_child().and_downcast::<gtk::Box>() {
-            let change = gtk::Button::builder().label(tr("Zmień")).css_classes(["c-change"]).halign(gtk::Align::End).hexpand(true).build();
+            let inside_button = row(5);
+            inside_button.append(&gtk::Image::from_icon_name("document-edit-symbolic"));
+            inside_button.append(&gtk::Label::new(Some(tr("Zmień"))));
+            let change = gtk::Button::builder().child(&inside_button).css_classes(["c-change"]).halign(gtk::Align::End).valign(gtk::Align::Center).hexpand(true).build();
             change.update_property(&[gtk::accessible::Property::Label(&trf("Zmień: {title}", &[("title", tr(title))]))]);
             let ui = ui.clone();
             change.connect_clicked(move |_| show(&ui, page));

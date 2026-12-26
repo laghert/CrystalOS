@@ -49,6 +49,18 @@ pub fn size(mb: u64) -> String {
 
 /// Polski, angielski, niemiecki, ukraiński.
 const TABLE: &[[&str; 4]] = &[
+    ["W instalatorze Alt+Shift przełącza klawiaturę: PL → US → DE → UA. Sprawdź ją w polu testowym.", "In the installer Alt+Shift switches keyboard: PL → US → DE → UA. Check it in the test field.", "Im Installer wechselt Alt+Shift die Tastatur: PL → US → DE → UA. Im Testfeld prüfen.", "В інсталяторі Alt+Shift перемикає розкладку: PL → US → DE → UA. Перевірте в тестовому полі."],
+    ["Wypróbuj: ą ę ł ż y z", "Try: y z @ # ?", "Probier: ä ö ü ß y z", "Спробуйте: є ї і ґ"],
+    ["Test klawiatury", "Keyboard test", "Tastaturtest", "Перевірка клавіатури"],
+    ["Teraz tam jest {time}", "Time there now: {time}", "Dort ist es jetzt {time}", "Зараз там {time}"],
+    ["Sprawdzam połączenie…", "Checking the connection…", "Verbindung wird geprüft…", "Перевіряю з’єднання…"],
+    ["Kopiuj log", "Copy log", "Log kopieren", "Копіювати журнал"],
+    ["Skopiowano", "Copied", "Kopiert", "Скопійовано"],
+    ["Trwa instalacja CrystalOS", "CrystalOS is being installed", "CrystalOS wird installiert", "Триває встановлення CrystalOS"],
+    ["Przerwać instalację?", "Stop the installation?", "Installation abbrechen?", "Перервати встановлення?"],
+    ["Trwa zapis na dysku. Przerwanie może zostawić komputer bez działającego systemu.", "The disk is being written. Stopping may leave the computer without a working system.", "Die Festplatte wird beschrieben. Ein Abbruch kann das System unbrauchbar lassen.", "Триває запис на диск. Переривання може залишити комп’ютер без робочої системи."],
+    ["Instaluj dalej", "Keep installing", "Weiter installieren", "Продовжити"],
+    ["Przerwij", "Stop", "Abbrechen", "Перервати"],
     ["Cześć!", "Hello!", "Hallo!", "Привіт!"],
     ["Wybierz język. Klawiaturę i strefę ustawisz niżej.", "Choose a language. Keyboard and time zone are below.", "Wähle eine Sprache. Tastatur und Zeitzone stehen unten.", "Виберіть мову. Клавіатуру й часовий пояс — нижче."],
     ["Język i region", "Language and region", "Sprache und Region", "Мова та регіон"],

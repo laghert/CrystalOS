@@ -64,6 +64,13 @@ pub fn install(ui: &Rc<Ui>) {
     holder.append(&buttons);
     buttons.append(&ui.games);
     holder.append(&details);
+    let guard = guard(ui);
+    let copy = gtk::Button::builder().label(tr("Kopiuj log")).css_classes(["c-button"]).build();
+    let (u, text) = (ui.clone(), log.buffer());
+    copy.connect_clicked(move |b| {
+        u.win.clipboard().set_text(&text.text(&text.start_iter(), &text.end_iter(), false));
+        b.set_label(tr("Skopiowano"));
+    });
     let started = std::time::Instant::now();
     progress(ui, tr("Rozpoczynanie…"), 0.0, started);
     show_tip(ui, 0);
@@ -94,6 +101,7 @@ pub fn install(ui: &Rc<Ui>) {
         rehearse(ui)
     };
     let ui = ui.clone();
+    let mut guard = Some(guard);
     gtk::glib::spawn_future_local(async move {
         let mut failed: Option<String> = None;
         let mut stage = 0;
@@ -124,6 +132,9 @@ pub fn install(ui: &Rc<Ui>) {
                 }
                 Event::Exit(ok) => {
                     running.set(false);
+                    if let Some(g) = guard.take() {
+                        g.release(&ui);
+                    }
                     if ok {
                         say(&ui, Mood::Happy, tr("Gotowe! Udało się."));
                         progress(&ui, if ui.live { tr("Gotowe! Wyjmij pendrive i uruchom ponownie.") } else { tr("Tryb na sucho zakończony: nic nie zostało zmienione.") }, 1.0, started);
@@ -151,6 +162,7 @@ pub fn install(ui: &Rc<Ui>) {
                         let ui = ui.clone();
                         b.connect_clicked(move |_| show(&ui, 7));
                         buttons.append(&b);
+                        buttons.append(&copy);
                     }
                 }
             }
@@ -187,6 +199,56 @@ fn rehearse(ui: &Ui) -> async_channel::Receiver<Event> {
         let _ = tx.send(Event::Exit(true)).await;
     });
     rx
+}
+
+/// Na czas zapisu dysku: bez usypiania i bez przypadkowego zamknięcia okna.
+struct Guard {
+    cookie: u32,
+    close: gtk::glib::SignalHandlerId,
+    /// `systemd-inhibit` żyje, dopóki ma otwarte wejście, więc nie przeżyje instalatora.
+    lock: Option<std::process::Child>,
+}
+
+impl Guard {
+    fn release(self, ui: &Ui) {
+        ui.win.disconnect(self.close);
+        if let (Some(app), true) = (ui.win.application(), self.cookie != 0) {
+            app.uninhibit(self.cookie);
+        }
+        if let Some(mut child) = self.lock {
+            drop(child.stdin.take());
+            let _ = child.wait();
+        }
+    }
+}
+
+fn guard(ui: &Ui) -> Guard {
+    let reason = tr("Trwa instalacja CrystalOS");
+    let flags = gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND | gtk::ApplicationInhibitFlags::LOGOUT;
+    let cookie = ui.win.application().map_or(0, |app| app.inhibit(Some(&ui.win), flags, Some(reason)));
+    // Kiosk nie ma menedżera sesji, więc uśpienie i zamknięcie klapy blokuje logind.
+    let lock = ui.live.then(|| {
+        std::process::Command::new("systemd-inhibit")
+            .args(["--what=idle:sleep:handle-lid-switch", "--why", reason, "cat"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .inspect_err(|e| eprintln!("systemd-inhibit: {e}"))
+            .ok()
+    });
+    let close = ui.win.connect_close_request(|win| {
+        let dialog = adw::AlertDialog::new(Some(tr("Przerwać instalację?")), Some(tr("Trwa zapis na dysku. Przerwanie może zostawić komputer bez działającego systemu.")));
+        dialog.add_responses(&[("stay", tr("Instaluj dalej")), ("close", tr("Przerwij"))]);
+        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("stay"));
+        dialog.set_close_response("stay");
+        let window = win.clone();
+        // `destroy` omija to pytanie.
+        dialog.connect_response(Some("close"), move |_, _| window.destroy());
+        dialog.present(Some(win));
+        gtk::glib::Propagation::Stop
+    });
+    Guard { cookie, close, lock: lock.flatten() }
 }
 
 trait Unparent {

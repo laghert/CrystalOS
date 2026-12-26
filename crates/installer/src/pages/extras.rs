@@ -79,7 +79,11 @@ pub(super) fn extras(ui: &Rc<Ui>) -> gtk::Box {
         let (u, id) = (ui.clone(), c.id.clone());
         let on = ui.cfg.borrow().compat.contains(&c.id);
         let (text, colour) = format_of(&c.id);
-        let tile = choice_with(&badge(text, colour), name, &note, on, None, move |on| {
+        let mark = badge(text, colour);
+        if c.id == "appimage" {
+            mark.add_css_class("small");
+        }
+        let tile = choice_with(&mark, name, &note, on, None, move |on| {
             toggle(&mut u.cfg.borrow_mut().compat, &id, on);
             refresh_size(&u);
         });

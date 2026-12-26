@@ -40,7 +40,8 @@ window .c-mines button.boom { background: #e0485a; color: #ffffff; }
 .t-win9x .c-box, .t-xp .c-box { opacity: 1; margin-right: 12px; }
 .c-format { min-width: 40px; min-height: 40px; padding: 0 4px; border-radius: 10px; font-weight: 900; font-size: 12px; color: #ffffff; }
 .c-format.pink { background: #c93b77; } .c-format.orange { background: #c95f10; } .c-format.blue { background: #2f7fe0; }
-.c-format.purple { background: #8e44ad; font-size: 10px; } .c-format.teal { background: #129490; } .c-format.green { background: #258a4e; }
+.c-format.purple { background: #8e44ad; }
+.c-format.small { font-size: 10px; } .c-format.teal { background: #129490; } .c-format.green { background: #258a4e; }
 .c-chip { padding: 6px 10px; border-radius: 10px; }
 .c-preview { border-radius: 12px; }
 .c-badge-warn { font-weight: 800; font-size: 13px; padding: 7px 12px; border-radius: 10px; background: rgba(232, 137, 58, 0.22); }
@@ -89,3 +90,10 @@ window.crystal-installer scrolledwindow > undershoot.bottom { background: linear
 .c-tail { margin-top: -1px; }
 .c-format.indigo { background: #5856d6; }
 .c-themes > button { min-width: 0; min-height: 0; }
+.c-change image { -gtk-icon-size: 12px; }
+.c-test { margin: 4px 8px 6px 8px; min-height: 30px; }
+.c-clock { font-size: 13px; font-weight: 800; padding: 4px 12px 8px 12px; }
+.c-spinner { min-width: 32px; min-height: 32px; margin: 18px; }
+/* Rozmiar w stopce pulsuje po zmianie. */
+@keyframes c-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.c-size.pulse, .c-delta { animation: c-pulse 600ms ease-out; }

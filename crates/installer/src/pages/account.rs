@@ -100,10 +100,13 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     who.set_valign(gtk::Align::Center);
     who.add_css_class("c-greeter");
     let initial = gtk::Label::builder().css_classes(["c-avatar"]).valign(gtk::Align::Center).build();
-    let shown = gtk::Label::builder().xalign(0.0).css_classes(["c-greeter-name"]).build();
-    let names = column(0);
+    let shown = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(28).css_classes(["c-greeter-name"]).build();
+    let names = column(5);
+    names.set_valign(gtk::Align::Center);
     names.append(&shown);
-    names.append(&label(tr("Tak przywita Cię ekran logowania"), "c-greeter-note"));
+    let greeting = label(tr("Tak przywita Cię ekran logowania"), "c-greeter-note");
+    greeting.set_wrap(false);
+    names.append(&greeting);
     who.append(&initial);
     who.append(&names);
     let greeter = gtk::Overlay::builder().child(&back).overflow(gtk::Overflow::Hidden).css_classes(["c-preview", "c-login"]).vexpand(true).build();

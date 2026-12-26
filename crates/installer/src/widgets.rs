@@ -129,3 +129,8 @@ pub fn dropdown(items: &[&str], selected: u32, set: impl Fn(usize) + 'static) ->
     drop.connect_selected_notify(move |d| set(d.selected() as usize));
     drop
 }
+
+/// Kręcące się kółko w miejscu listy, która dopiero się wczytuje.
+pub fn spinner() -> gtk::Spinner {
+    gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).vexpand(true).css_classes(["c-spinner"]).build()
+}

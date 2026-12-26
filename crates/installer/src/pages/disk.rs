@@ -413,12 +413,18 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
         let (disks_box, parts_drop, sizes, form, apply, ui) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone());
         let after = after.clone();
         Rc::new(move || {
-            let mut disks = system::block_devices("disk");
+            while let Some(child) = disks_box.first_child() {
+                disks_box.remove(&child);
+            }
+            disks_box.append(&spinner());
+            let (disks_box, parts_drop, sizes, form, apply, ui, models, after) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone(), models.clone(), after.clone());
+            gtk::glib::spawn_future_local(async move {
+            let scan = gtk::gio::spawn_blocking(|| (system::block_devices("disk"), system::block_devices("part"))).await;
+            let Ok((mut disks, parts)) = scan else { return };
             // Na sucho zwykle wszystkie dyski są w użyciu, a ekran warto obejrzeć.
             if disks.is_empty() && !ui.live {
                 disks = system::example_disks();
             }
-            let parts = system::block_devices("part");
             *sizes.borrow_mut() = disks.iter().chain(&parts).map(|d| (d.path.clone(), d.size_mb)).collect();
             *models.borrow_mut() = disks.iter().map(|d| (d.path.clone(), d.model.clone())).collect();
             after.set_visible(!disks.is_empty());
@@ -458,6 +464,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 f.home.clear();
             }
             apply();
+            });
         })
     };
     let r = reload.clone();

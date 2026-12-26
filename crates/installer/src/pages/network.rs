@@ -48,15 +48,25 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     let again: Reload = Rc::default();
     let reload: Rc<dyn Fn()> = {
         let (status, list, live, again, ui) = (status.clone(), list.clone(), ui.live, again.clone(), ui.clone());
+        // Numer ostatniego odświeżenia: starsza, wolniejsza odpowiedź nie nadpisuje nowszej.
+        let latest = Rc::new(Cell::new(0u32));
         Rc::new(move || {
-            let online = system::online();
-            status.set_label(if online { tr("Połączono z internetem") } else { tr("Brak połączenia") });
-            while let Some(child) = list.first_child() {
-                list.remove(&child);
+            let number = latest.get() + 1;
+            latest.set(number);
+            clear(&list);
+            list.append(&spinner());
+            status.set_label(tr("Sprawdzam połączenie…"));
+            let (status, list, again, ui, latest) = (status.clone(), list.clone(), again.clone(), ui.clone(), latest.clone());
+            gtk::glib::spawn_future_local(async move {
+            let scan = gtk::gio::spawn_blocking(|| (system::online(), system::wifi_list(), system::has_wifi())).await;
+            let Ok((online, found, has_wifi)) = scan else { return };
+            if latest.get() != number {
+                return;
             }
-            let found = system::wifi_list();
+            status.set_label(if online { tr("Połączono z internetem") } else { tr("Brak połączenia") });
+            clear(&list);
             if found.is_empty() {
-                let (title, note) = if system::has_wifi() {
+                let (title, note) = if has_wifi {
                     (tr("Nie widać żadnych sieci Wi-Fi"), tr("Podejdź bliżej routera albo użyj kabla."))
                 } else {
                     (tr("Nie znaleziono karty Wi-Fi"), tr("Podłącz komputer kablem do routera."))
@@ -96,6 +106,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
                 });
                 list.append(&button);
             }
+            });
         })
     };
     again.replace(Some(reload.clone()));
@@ -103,6 +114,12 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     refresh.connect_clicked(move |_| r());
     body.connect_map(move |_| reload());
     body
+}
+
+fn clear(list: &gtk::Box) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
 }
 
 fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
