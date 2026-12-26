@@ -1,36 +1,4 @@
 #!/usr/bin/bash
-# Pobiera nową wersję systemu w tle; zacznie działać po restarcie. Wersji, która raz nie
-# przeszła testu po starcie, nie pobiera ponownie (bez tego cofanie i pobieranie szłyby w kółko).
-set -euo pipefail
-bad=${CRYSTALOS_STATE:-/var/lib/crystalos}/bad-digests
-
-image=$(rpm-ostree status --json | python3 -I -c '
-import json, sys
-for d in json.load(sys.stdin)["deployments"]:
-    if d.get("booted"):
-        ref = d.get("container-image-reference", "")
-        for mark in ("docker://", "ostree-unverified-registry:"):
-            if mark in ref:
-                print(ref.split(mark, 1)[1])
-                break
-')
-# Obraz spoza rejestru (lokalny) zostawiamy w spokoju.
-[[ -n $image ]] || exit 0
-remote=$(skopeo inspect --format '{{.Digest}}' "docker://$image")
-if [[ -f $bad ]] && grep -qxF "$remote" "$bad"; then
-    echo "Pomijam $remote: ta wersja nie wystartowała."
-    exit 0
-fi
-blocked=${CRYSTALOS_STATE:-/var/lib/crystalos}/update-blocked
-if packages=$("$(dirname "$0")/layered"); then
-    # Doinstalowany pakiet może się nie zgadzać z nową wersją. Nic sami nie usuwamy, tylko dajemy znać.
-    if rpm-ostree upgrade; then
-        rm -f "$blocked"
-        exit 0
-    fi
-    mkdir -p "$(dirname "$blocked")"
-    echo "$packages" >"$blocked"
-    exit 1
-fi
-rm -f "$blocked"
-exec bootc upgrade
+# Pobiera nową wersję systemu w tle; zacznie działać po restarcie.
+# Kod 3 (zepsuta wersja pominięta) to dla usługi nie błąd.
+"$(dirname "$(realpath "$0")")/upgrade" --background || [[ $? == 3 ]]

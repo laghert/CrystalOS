@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Sprawdza auto-update na udawanych poleceniach: pomija wersję, która nie wystartowała.
+# Sprawdza aktualizację (automat i Quartz) na udawanych poleceniach: pomija wersję, która nie wystartowała.
 set -euo pipefail
 S=$(dirname "$(realpath "$0")")/../images/files/usr/libexec/crystalos/auto-update
 T=$(mktemp -d)
@@ -14,7 +14,9 @@ if [ "$1" != status ]; then
 fi
 layered='[]'
 [ ! -f "$CRYSTALOS_STATE/layered" ] || layered='["htop"]'
-echo "{\"deployments\":[{\"requested-packages\":$layered},{\"booted\":true,\"container-image-reference\":\"ostree-unverified-registry:ghcr.io/x/y:z\"}]}"
+ref=ostree-unverified-registry:ghcr.io/x/y:z
+[ ! -f "$CRYSTALOS_STATE/local" ] || ref=ostree-unverified-image:containers-storage:x
+echo "{\"deployments\":[{\"requested-packages\":$layered},{\"booted\":true,\"container-image-reference\":\"$ref\"}]}"
 F
 printf '#!/bin/sh\necho sha256:nowa\n' >"$T/bin/skopeo"
 # shellcheck disable=SC2016 # $T rozwija się przy tworzeniu, "$@" w udawanym poleceniu
@@ -42,4 +44,25 @@ rm "$T/conflict" "$T/rpm-ostree.log"
 [[ $(cat "$T/rpm-ostree.log") == "upgrade --uninstall=htop" ]] || { echo "złe usuwanie pakietów"; exit 1; }
 "$S" >/dev/null
 [[ ! -f $T/update-blocked ]] || { echo "blokada została po udanej aktualizacji"; exit 1; }
+
+# Quartz: ta sama ochrona, a zepsuta wersja kończy się kodem 3 i niczego nie usuwa.
+Q=$(dirname "$S")/system-action
+echo sha256:nowa >"$T/bad-digests"
+rm -f "$T/rpm-ostree.log" "$T/bootc.log"
+for verb in upgrade upgrade-clean; do
+    code=0
+    "$Q" $verb >/dev/null || code=$?
+    [[ $code == 3 ]] || { echo "Quartz $verb: zły kod $code przy zepsutej wersji"; exit 1; }
+done
+[[ ! -f $T/rpm-ostree.log && ! -f $T/bootc.log ]] || { echo "Quartz pobrał zepsutą wersję"; exit 1; }
+rm "$T/bad-digests" "$T/layered"
+"$Q" upgrade
+[[ $(cat "$T/bootc.log") == upgrade ]] || { echo "Quartz nie pobrał nowej wersji"; exit 1; }
+# Obraz lokalny: automat go nie rusza, a ręczna aktualizacja działa.
+rm "$T/bootc.log"
+touch "$T/local"
+"$S"
+[[ ! -f $T/bootc.log ]] || { echo "automat ruszył obraz lokalny"; exit 1; }
+"$Q" upgrade
+[[ $(cat "$T/bootc.log") == upgrade ]] || { echo "Quartz nie zaktualizował obrazu lokalnego"; exit 1; }
 echo OK
