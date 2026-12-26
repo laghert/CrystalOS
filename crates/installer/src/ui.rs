@@ -55,6 +55,9 @@ pub struct Ui {
     pub confirm: gtk::CheckButton,
     pub summary: gtk::Box,
     pub disk_size_mb: Cell<u64>,
+    /// Dwa kroki strony dysku: „jak” i „gdzie”.
+    pub disk_steps: gtk::Stack,
+    pub disk_art: gtk::DrawingArea,
     /// Ile razy z rzędu kliknięto Aksela (ukryte gry).
     pokes: Cell<u32>,
 }
@@ -176,6 +179,8 @@ pub fn build(app: &adw::Application, live: bool) {
         confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["c-confirm"]).build(),
         summary: crate::widgets::column(10),
         disk_size_mb: Cell::new(0),
+        disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
+        disk_art: gtk::DrawingArea::new(),
         pokes: Cell::new(0),
     });
 
@@ -225,7 +230,13 @@ pub fn build(app: &adw::Application, live: bool) {
     win.add_controller(keys);
 
     let u = ui.clone();
-    ui.back.connect_clicked(move |_| show(&u, u.page.get().saturating_sub(1)));
+    ui.back.connect_clicked(move |_| {
+        if u.page.get() == 5 && u.disk_steps.visible_child_name().as_deref() == Some("where") {
+            disk_step(&u, false);
+        } else {
+            show(&u, u.page.get().saturating_sub(1));
+        }
+    });
     let u = ui.clone();
     ui.next.connect_clicked(move |_| advance(&u));
 
@@ -238,6 +249,9 @@ pub fn build(app: &adw::Application, live: bool) {
     refresh_size(&ui);
     let start = demo.unwrap_or(0).min(PAGES.len() - 1);
     show(&ui, start);
+    if env("CRYSTALOS_SUB").is_some() {
+        disk_step(&ui, true);
+    }
     win.fullscreen();
     win.present();
     if start == 8 {
@@ -249,7 +263,7 @@ pub fn build(app: &adw::Application, live: bool) {
 }
 
 pub fn show(ui: &Rc<Ui>, page: usize) {
-    ui.page.set(page);
+    let before = ui.page.replace(page);
     set_error(ui, "");
     ui.stack.set_visible_child_name(&page.to_string());
     let (title, subtitle, ..) = PAGES[page];
@@ -272,6 +286,10 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     relabel(ui);
     let (mood, text) = MOODS[page];
     say(ui, mood, text);
+    if page == 5 {
+        // Z dalszych stron wraca się od razu do wyboru dysku.
+        disk_step(ui, before > 5);
+    }
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
     ui.size.set_visible(page < 8);
@@ -352,8 +370,23 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     }
 }
 
+/// Przełącza stronę dysku między pytaniem „jak” a wyborem „gdzie”.
+pub fn disk_step(ui: &Ui, place: bool) {
+    ui.disk_steps.set_visible_child_name(if place { "where" } else { "how" });
+    set_error(ui, "");
+    ui.subtitle.set_label(match (place, ui.advanced.get()) {
+        (false, _) => "Jak chcesz zainstalować CrystalOS?",
+        (true, false) => "Na którym dysku zainstalować?",
+        (true, true) => "Przygotuj partycje i wskaż, do czego służą.",
+    });
+}
+
 fn advance(ui: &Rc<Ui>) {
     let page = ui.page.get();
+    if page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("how") {
+        disk_step(ui, true);
+        return;
+    }
     if let Err(e) = check_page(ui, page) {
         set_error(ui, &e);
         say(ui, Mood::Error, "Ojej, coś tu nie gra.");

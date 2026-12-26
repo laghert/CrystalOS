@@ -74,3 +74,9 @@ window.t-xp button.c-button.go { box-shadow: inset 0 0 0 2px #9ab5ec; }
 .t-xp .c-window .c-page { padding: 8px 16px; }
 .t-xp .c-panel { padding: 8px 14px 10px 14px; }
 .t-xp button.c-choice { padding: 3px 9px; }
+.t-xp checkbutton.c-option radio, .t-xp checkbutton radio { background: #ffffff; border: 1px solid #1c5180; box-shadow: none; }
+.t-xp checkbutton.c-option radio:checked, .t-xp checkbutton radio:checked { color: #21a121; }
+.t-xp .c-list { background: #ffffff; border: 1px solid #7f9db9; padding: 2px; }
+.t-xp .c-list button.c-choice { border: 1px solid transparent; border-radius: 0; }
+.t-xp .c-list button.c-choice:checked { background: #316ac5; color: #ffffff; }
+.t-xp .c-list .c-box, .t-xp .c-list .c-mark { opacity: 0; margin-right: 0; -gtk-icon-size: 1px; min-width: 0; border: none; padding: 0; background: none; }

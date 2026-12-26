@@ -228,6 +228,86 @@ pub fn chart(cr: &Context, theme: Theme, w: f64, h: f64, parts: &[f64; 4], centr
     }
 }
 
+/// Obrazek przy pytaniu „jak zainstalować”: dysk w rzucie izometrycznym i strzałka w dół.
+pub fn install_art(cr: &Context, theme: Theme, w: f64, h: f64) {
+    let (accent, body, line): (Rgb, Rgb, Rgb) = match theme {
+        Theme::Crystal => ((0.21, 0.52, 0.89), (0.72, 0.75, 0.84), (0.10, 0.11, 0.16)),
+        Theme::Aqua => ((0.95, 0.34, 0.81), (1.0, 0.97, 1.0), INK),
+        Theme::Win9x => ((0.0, 0.0, 0.5), (0.80, 0.80, 0.80), (0.0, 0.0, 0.0)),
+        Theme::Xp => ((0.02, 0.33, 0.84), (0.92, 0.93, 0.97), (0.14, 0.22, 0.45)),
+    };
+    let _ = cr.save();
+    cr.translate(w / 2.0, h / 2.0);
+    let k = (w / 260.0).min(h / 240.0);
+    cr.scale(k, k);
+    cr.set_line_join(gtk::cairo::LineJoin::Round);
+    let width = if theme == Theme::Aqua { 3.5 } else { 1.8 };
+    let poly = |cr: &Context, points: &[(f64, f64)], fill: Rgb| {
+        cr.new_path();
+        cr.move_to(points[0].0, points[0].1);
+        for p in &points[1..] {
+            cr.line_to(p.0, p.1);
+        }
+        cr.close_path();
+        rgb(cr, fill);
+        let _ = cr.fill_preserve();
+        rgb(cr, line);
+        cr.set_line_width(width);
+        let _ = cr.stroke();
+    };
+    // Cień pod dyskiem.
+    cr.new_path();
+    for (x, y) in [(-118.0, 52.0), (4.0, 122.0), (126.0, 52.0), (4.0, -18.0)] {
+        cr.line_to(x, y);
+    }
+    cr.close_path();
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.18);
+    let _ = cr.fill();
+    // Obudowa: góra, lewy i prawy bok.
+    poly(cr, &[(-104.0, 26.0), (0.0, -34.0), (104.0, 26.0), (0.0, 86.0)], body);
+    poly(cr, &[(-104.0, 26.0), (0.0, 86.0), (0.0, 116.0), (-104.0, 56.0)], shade(body, -0.18));
+    poly(cr, &[(0.0, 86.0), (104.0, 26.0), (104.0, 56.0), (0.0, 116.0)], accent);
+    // Talerz i śruby na wierzchu.
+    let _ = cr.save();
+    cr.translate(-4.0, 30.0);
+    cr.scale(1.0, 0.56);
+    for (r, c) in [(52.0, shade(body, -0.10)), (14.0, shade(body, 0.6))] {
+        cr.new_path();
+        cr.arc(0.0, 0.0, r, 0.0, TAU);
+        rgb(cr, c);
+        let _ = cr.fill_preserve();
+        rgb(cr, line);
+        cr.set_line_width(width);
+        let _ = cr.stroke();
+    }
+    let _ = cr.restore();
+    for (x, y) in [(-84.0, 27.0), (0.0, -22.0), (84.0, 27.0), (0.0, 74.0)] {
+        cr.new_path();
+        cr.arc(x, y, 3.5, 0.0, TAU);
+        rgb(cr, shade(body, -0.35));
+        let _ = cr.fill();
+    }
+    // Szczeliny na boku.
+    for i in 0..2 {
+        let dy = f64::from(i) * 11.0;
+        poly(cr, &[(-90.0, 42.0 + dy), (-52.0, 64.0 + dy), (-52.0, 69.0 + dy), (-90.0, 47.0 + dy)], shade(body, -0.4));
+    }
+    // Strzałka w dół: to, co zaraz trafi na dysk.
+    poly(cr, &[(-20.0, -108.0), (20.0, -108.0), (20.0, -40.0), (42.0, -40.0), (0.0, 8.0), (-42.0, -40.0), (-20.0, -40.0)], shade(accent, 0.12));
+    poly(cr, &[(20.0, -108.0), (32.0, -101.0), (32.0, -42.0), (20.0, -40.0)], shade(accent, -0.25));
+    // Iskierki.
+    rgb(cr, accent);
+    cr.set_line_width(3.0);
+    for (x, y) in [(-96.0, -48.0), (86.0, -66.0), (108.0, -14.0), (-70.0, -90.0)] {
+        for (dx, dy) in [(5.0, 0.0), (0.0, 5.0)] {
+            cr.move_to(x - dx, y - dy);
+            cr.line_to(x + dx, y + dy);
+        }
+        let _ = cr.stroke();
+    }
+    let _ = cr.restore();
+}
+
 #[cfg(test)]
 mod tests {
     use super::slices;

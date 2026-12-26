@@ -2,6 +2,7 @@
 
 use crate::rysunki;
 use crate::system;
+use crate::theme::Theme;
 use crate::ui::{Ui, refresh_size, say, set_error, show};
 use crate::widgets::*;
 use crate::zywy::Mood;
@@ -612,12 +613,39 @@ fn disk_picture(ui: &Rc<Ui>, form: &Rc<RefCell<DiskForm>>) -> (gtk::Box, Rc<dyn 
     (body, refresh)
 }
 
+/// Ikona dysku z zestawu Chicago95, powiększona bez wygładzania.
+fn icon_drive(cr: &gtk::cairo::Context, medium: &str) {
+    let bytes: &'static [u8] = match medium {
+        "USB" => include_bytes!("../assets/win98/drive-harddisk-usb.png"),
+        "NVMe" | "SSD" => include_bytes!("../assets/win98/drive-harddisk-solidstate.png"),
+        _ => include_bytes!("../assets/win98/drive-harddisk.png"),
+    };
+    let texture = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(bytes)).expect("wbudowany PNG");
+    let (w, h) = (texture.width(), texture.height());
+    let Ok(mut surface) = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, w, h) else { return };
+    let stride = surface.stride() as usize;
+    if let Ok(mut data) = surface.data() {
+        texture.download(&mut data, stride);
+    }
+    cr.scale(48.0 / f64::from(w), 48.0 / f64::from(h));
+    if cr.set_source_surface(&surface, 4.0, 4.0).is_ok() {
+        cr.source().set_filter(gtk::cairo::Filter::Nearest);
+        let _ = cr.paint();
+    }
+}
+
 /// Rysunek nośnika na karcie dysku.
 fn drive_art(ui: &Rc<Ui>, medium: &'static str) -> gtk::DrawingArea {
     let art = gtk::DrawingArea::builder().content_width(56).content_height(56).valign(gtk::Align::Center).build();
     art.set_accessible_role(gtk::AccessibleRole::Presentation);
     let u = ui.clone();
-    art.set_draw_func(move |_, cr, _, _| rysunki::drive(cr, u.theme.get(), medium));
+    art.set_draw_func(move |_, cr, _, _| {
+        if u.theme.get() == Theme::Win9x {
+            icon_drive(cr, medium);
+        } else {
+            rysunki::drive(cr, u.theme.get(), medium);
+        }
+    });
     art
 }
 
@@ -662,26 +690,68 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     let manual = column(10);
     manual.set_visible(false);
 
-    // Najpierw jedno pytanie: jak instalować.
-    let mode = row(10);
-    mode.set_homogeneous(true);
+    // --- Krok pierwszy: jak instalować (jak w Ubuntu: dwie odpowiedzi i nic więcej) ---
+    let option = |title: &str, note: &str| {
+        let texts = column(2);
+        texts.set_margin_start(8);
+        texts.append(&label(title, "c-option-title"));
+        texts.append(&label(note, "c-option-note"));
+        let button = gtk::CheckButton::builder().child(&texts).css_classes(["c-option"]).build();
+        button.update_property(&[gtk::accessible::Property::Label(title)]);
+        button
+    };
+    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.");
+    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.");
+    by_hand.set_group(Some(&whole));
+    whole.set_active(true);
+
+    let advanced = gtk::Button::builder().label("Funkcje zaawansowane…").css_classes(["c-button"]).build();
+    let chosen = label("Nic nie wybrano", "c-option-note");
+    chosen.set_valign(gtk::Align::Center);
+    let advanced_row = row(14);
+    advanced_row.set_margin_start(34);
+    advanced_row.append(&advanced);
+    advanced_row.append(&chosen);
+    let revealer = gtk::Revealer::builder().transition_duration(180).build();
+    let r = revealer.clone();
+    advanced.connect_clicked(move |_| r.set_reveal_child(!r.reveals_child()));
+
+    let answers = column(10);
+    answers.set_hexpand(true);
+    answers.set_valign(gtk::Align::Center);
+    answers.append(&whole);
+    answers.append(&advanced_row);
+    answers.append(&revealer);
+    let gap = column(0);
+    gap.set_margin_top(10);
+    answers.append(&gap);
+    answers.append(&by_hand);
+
+    let art = ui.disk_art.clone();
+    art.set_content_width(280);
+    art.set_content_height(260);
+    art.set_valign(gtk::Align::Center);
+    art.set_accessible_role(gtk::AccessibleRole::Presentation);
+    let u = ui.clone();
+    art.set_draw_func(move |_, cr, w, h| rysunki::install_art(cr, u.theme.get(), f64::from(w), f64::from(h)));
+    let how = row(24);
+    how.append(&art);
+    how.append(&answers);
+
     let (u, a, m, s) = (ui.clone(), apply.clone(), manual.clone(), simple.clone());
-    let whole = choice("drive-harddisk-symbolic", "green", "Cały dysk (zalecane)", "Instalator sam wszystko ułoży", true, None, |_| {});
-    let by_hand = choice("applications-system-symbolic", "slate", "Ręcznie", "Np. obok Windowsa. Dla zaawansowanych", false, Some(&whole), move |v| {
-        u.advanced.set(v);
-        m.set_visible(v);
-        s.set_visible(!v);
+    by_hand.connect_toggled(move |b| {
+        let manual_mode = b.is_active();
+        u.advanced.set(manual_mode);
+        m.set_visible(manual_mode);
+        s.set_visible(!manual_mode);
         a();
     });
-    mode.append(&whole);
-    mode.append(&by_hand);
-    body.append(&mode);
 
     // --- Cały dysk: po lewej wybór, po prawej skutek ---
     let left = column(8);
     left.set_hexpand(true);
-    left.append(&label("Na którym dysku?", "c-section"));
-    let disks_box = column(8);
+    let disks_box = column(4);
+    disks_box.add_css_class("c-list");
     left.append(&disks_box);
     let after = column(10);
     after.add_css_class("c-panel");
@@ -761,39 +831,71 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     inside.append(&role("System", "Btrfs. Zostanie sformatowana", &parts_drop[2], None));
     inside.append(&role("Twoje pliki", "Opcjonalnie, osobna partycja", &parts_drop[3], Some(home_extra.upcast_ref())));
     manual.append(&second_step);
-    body.append(&simple);
-    body.append(&manual);
 
-    // --- Dodatki, domyślnie zwinięte ---
-    let extras = column(10);
+    // --- Funkcje zaawansowane: szyfrowanie i pamięć wymiany ---
+    let extras = column(8);
+    extras.add_css_class("c-extras");
     let (f, a, u) = (form.clone(), apply.clone(), ui.clone());
     let pass = secret("Hasło szyfrowania, min. 8 znaków", move |shown| peek(&u, shown));
     let pass_field = field("Hasło szyfrowania", "system-lock-screen-symbolic", "purple", &pass);
     pass_field.set_visible(false);
+    let (f2, a2) = (f.clone(), a.clone());
     pass.connect_changed(move |r| {
-        f.borrow_mut().passphrase = r.text().into();
-        a();
+        f2.borrow_mut().passphrase = r.text().into();
+        a2();
     });
-    let (f, a, p, u) = (form.clone(), apply.clone(), pass_field.clone(), ui.clone());
-    let encrypt = choice("changes-prevent-symbolic", "purple", "Zaszyfruj dysk", "Nikt nie odczyta plików bez hasła", false, None, move |v| {
-        f.borrow_mut().encrypt = v;
-        p.set_visible(v);
-        a();
-        if v {
-            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
-        }
-    });
+    let encrypt = gtk::CheckButton::builder().label("Zaszyfruj dysk (hasło przy każdym uruchomieniu)").build();
     let swap = gtk::SpinButton::with_range(0.0, 64.0, 1.0);
     swap.set_value(4.0);
     swap.add_css_class("c-spin");
-    let (f, a) = (form.clone(), apply.clone());
+    // Krótkie streszczenie obok przycisku, żeby było widać, co jest włączone.
+    let summarise: Rc<dyn Fn()> = {
+        let (form, chosen) = (form.clone(), chosen.clone());
+        Rc::new(move || {
+            let f = form.borrow();
+            let mut parts = Vec::new();
+            if f.encrypt {
+                parts.push("szyfrowanie".to_string());
+            }
+            if f.swap_gb != 4 {
+                parts.push(format!("wymiana {} GB", f.swap_gb));
+            }
+            chosen.set_label(&if parts.is_empty() { "Nic nie wybrano".to_string() } else { format!("Wybrane: {}", parts.join(", ")) });
+        })
+    };
+    let (p2, u, s) = (pass_field.clone(), ui.clone(), summarise.clone());
+    encrypt.connect_toggled(move |c| {
+        f.borrow_mut().encrypt = c.is_active();
+        p2.set_visible(c.is_active());
+        a();
+        s();
+        if c.is_active() {
+            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
+        }
+    });
+    let (f, a, s) = (form.clone(), apply.clone(), summarise.clone());
     swap.connect_value_changed(move |r| {
         f.borrow_mut().swap_gb = r.value() as u32;
         a();
+        s();
     });
-    extras.append(&grid(2, [encrypt.upcast(), field("Pamięć wymiany (GB)", "media-playlist-repeat-symbolic", "pink", &swap).upcast()]));
+    let swap_row = row(10);
+    swap_row.append(&label("Pamięć wymiany (GB)", "c-option-note"));
+    swap_row.append(&swap);
+    extras.append(&encrypt);
     extras.append(&pass_field);
-    body.append(&gtk::Expander::builder().label("Szyfrowanie i pamięć wymiany").child(&extras).css_classes(["c-more"]).build());
+    extras.append(&swap_row);
+    extras.set_margin_start(34);
+    revealer.set_child(Some(&extras));
+
+    // Dwa kroki na jednej stronie; „Dalej” i „Wstecz” przełączają między nimi.
+    let where_ = column(10);
+    where_.append(&simple);
+    where_.append(&manual);
+    ui.disk_steps.add_named(&how, Some("how"));
+    ui.disk_steps.add_named(&where_, Some("where"));
+    ui.disk_steps.set_vhomogeneous(false);
+    body.append(&ui.disk_steps);
 
     let reload: Rc<dyn Fn()> = {
         let (disks_box, parts_drop, sizes, form, apply, ui) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone());

@@ -49,3 +49,8 @@ window .c-mines button.boom { background: #e0485a; color: #ffffff; }
 .c-more > title { font-weight: 800; }
 .c-panel { padding: 14px 16px 16px 16px; }
 .c-legend { font-size: 13px; }
+.c-option-title { font-size: 19px; font-weight: 800; }
+.c-option-note { font-size: 14px; opacity: 0.75; }
+checkbutton.c-option { padding: 6px 4px; }
+checkbutton.c-option radio { min-width: 20px; min-height: 20px; }
+.c-extras { padding-top: 6px; }

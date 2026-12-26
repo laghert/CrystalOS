@@ -75,6 +75,9 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     shell.set_hexpand(true);
     shell.set_vexpand(true);
     ui.shell.append(&shell);
+    // Oryginał z 1998 nie miał dużych obrazków; pozostałe motywy je mają.
+    ui.disk_art.set_visible(theme != Theme::Win9x);
+    ui.disk_art.queue_draw();
     crate::ui::mark_phases(ui);
     crate::ui::relabel(ui);
     // Po przełożeniu przycisku Enter nadal ma znaczyć „Dalej”.
@@ -238,36 +241,57 @@ fn phases(ui: &Ui, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
     column_of
 }
 
-/// Układ z roku 1998: czarny pasek etapów, niebieski deseń i szare okno pośrodku.
+/// Mała ikona z zestawu Chicago95.
+fn icon98(bytes: &'static [u8], size: i32) -> gtk::Image {
+    let texture = gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).expect("wbudowany PNG");
+    let image = gtk::Image::from_paintable(Some(&texture));
+    image.set_pixel_size(size);
+    image.set_valign(gtk::Align::Start);
+    image
+}
+
+macro_rules! win98 {
+    ($name:literal) => {
+        include_bytes!(concat!("../assets/win98/", $name, ".png")).as_slice()
+    };
+}
+
+/// Układ z roku 1998: czarny pasek etapów, niebieski deseń i małe szare okno pośrodku.
 fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Pixel, 150, 140, Some("CrystalPixel"));
+    ui.zywy.set_look(Style::Pixel, 130, 122, Some("CrystalPixel"));
     let header = row(10);
     header.add_css_class("c-header");
     let brand = row(10);
     brand.set_halign(gtk::Align::Center);
     brand.set_hexpand(true);
-    brand.append(&mark(34));
-    for (text, class) in [("CrystalOS 98", "c-banner"), ("Instalator", "c-banner-thin")] {
-        brand.append(&gtk::Label::builder().label(text).css_classes([class]).build());
-    }
+    brand.append(&mark(30));
+    brand.append(&gtk::Label::builder().label("Instalator CrystalOS 98").css_classes(["c-banner"]).build());
     header.append(&brand);
-    if let Some(d) = dry(ui) {
-        header.append(&d);
-    }
 
-    let side = column(10);
+    let side = column(12);
     side.add_css_class("c-side");
-    side.set_size_request(240, -1);
-    side.append(&phases(ui, &[
-        ("Przygotowanie instalatora", "preferences-desktop-locale-symbolic", 0.0, 2.0),
-        ("Zbieranie informacji o komputerze", "edit-paste-symbolic", 2.0, 8.0),
-        ("Kopiowanie plików CrystalOS", "edit-copy-symbolic", 8.0, 8.5),
-        ("Konfigurowanie sprzętu i ustawień", "applications-system-symbolic", 8.5, 9.0),
-        ("Ponowne uruchomienie komputera", "system-reboot-symbolic", 9.0, 10.0),
-    ]));
+    side.set_size_request(236, -1);
+    let list = column(14);
+    for (text, bytes, from, to) in [
+        ("Przygotowanie instalatora", win98!("edit-paste"), 0.0, 2.0),
+        ("Zbieranie informacji o komputerze", win98!("computer"), 2.0, 8.0),
+        ("Kopiowanie plików CrystalOS", win98!("edit-copy"), 8.0, 8.5),
+        ("Konfigurowanie sprzętu i ustawień", win98!("preferences-system"), 8.5, 9.0),
+        ("Ponowne uruchomienie komputera", win98!("system-reboot"), 9.0, 10.0),
+    ] {
+        let line = row(10);
+        line.add_css_class("c-phase");
+        line.append(&icon98(bytes, 32));
+        let words = label(text, "c-phase-name");
+        words.set_max_width_chars(20);
+        line.append(&words);
+        list.append(&line);
+        ui.phases.borrow_mut().push((line, from, to));
+    }
+    side.append(&list);
     side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let time = row(10);
-    time.append(&gtk::Image::from_icon_name("preferences-system-time-symbolic"));
+    time.append(&icon98(win98!("clock"), 32));
     let texts = column(2);
     texts.append(&label("Szacowany czas do końca:", "c-phase-name"));
     texts.append(&ui.eta);
@@ -282,25 +306,23 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     let spacer = column(0);
     spacer.set_vexpand(true);
     side.append(&spacer);
-    side.append(&png(include_bytes!("../assets/ll-wide.png"), 210, 35, "Laghert Labs"));
+    side.append(&png(include_bytes!("../assets/ll-wide.png"), 190, 32, "Laghert Labs"));
 
     let dialog = column(0);
     dialog.add_css_class("c-window");
+    dialog.set_size_request(880, 640);
+    dialog.set_halign(gtk::Align::Center);
+    dialog.set_valign(gtk::Align::Center);
     dialog.set_vexpand(true);
-    dialog.set_hexpand(true);
     let bar = gtk::CenterBox::new();
     bar.add_css_class("c-titlebar");
     bar.set_center_widget(Some(&gtk::Label::new(Some("Instalator CrystalOS 98"))));
-    bar.set_end_widget(Some(&gtk::Label::builder().label("×").css_classes(["c-close"]).build()));
     dialog.append(&bar);
     let inside = row(0);
     inside.set_vexpand(true);
     let art = column(0);
     art.add_css_class("c-art");
-    let computer = gtk::Image::from_icon_name("computer");
-    computer.set_pixel_size(52);
-    computer.set_valign(gtk::Align::Start);
-    art.append(&computer);
+    art.append(&icon98(win98!("computer"), 64));
     inside.append(&art);
     let content = column(0);
     content.set_hexpand(true);
@@ -312,13 +334,25 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     content.append(&page_area(ui));
     inside.append(&content);
     dialog.append(&inside);
-    dialog.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    dialog.append(&nav(ui));
+    let buttons = row(8);
+    buttons.add_css_class("c-nav");
+    buttons.append(&gtk::Box::builder().hexpand(true).build());
+    buttons.append(&ui.back);
+    buttons.append(&ui.next);
+    dialog.append(&buttons);
 
     let desk = column(0);
     desk.add_css_class("c-desk");
     desk.set_hexpand(true);
     desk.append(&dialog);
+    let under = row(12);
+    under.append(&ui.themes);
+    under.append(&gtk::Box::builder().hexpand(true).build());
+    if let Some(d) = dry(ui) {
+        under.append(&d);
+    }
+    under.append(&ui.size);
+    desk.append(&under);
     let middle = row(0);
     middle.set_vexpand(true);
     middle.append(&side);
