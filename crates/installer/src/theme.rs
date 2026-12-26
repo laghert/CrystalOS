@@ -61,6 +61,7 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     ui.phases.borrow_mut().clear();
     ui.frame.replace(None);
     ui.bubble.set_justify(gtk::Justification::Center);
+    ui.bubble.set_max_width_chars(28);
     while let Some(child) = ui.shell.first_child() {
         ui.shell.remove(&child);
     }
@@ -233,7 +234,7 @@ fn phases(ui: &Ui, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
         mark.append(&gtk::Image::from_icon_name(icon));
         line.append(&mark);
         let words = label(text, "c-phase-name");
-        words.set_max_width_chars(20);
+        words.set_max_width_chars(16);
         line.append(&words);
         column_of.append(&line);
         ui.phases.borrow_mut().push((line, from, to));
@@ -248,6 +249,16 @@ fn icon98(bytes: &'static [u8], size: i32) -> gtk::Image {
     image.set_pixel_size(size);
     image.set_valign(gtk::Align::Start);
     image
+}
+
+/// Jasna, wypukła podkładka pod ikoną: na czarnym pasku ciemne ikony ginęły.
+fn plate(icon: &gtk::Image) -> gtk::Box {
+    let b = row(0);
+    b.add_css_class("c-plate");
+    b.set_valign(gtk::Align::Start);
+    b.set_halign(gtk::Align::Start);
+    b.append(icon);
+    b
 }
 
 macro_rules! win98 {
@@ -270,8 +281,8 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
 
     let side = column(12);
     side.add_css_class("c-side");
-    side.set_size_request(236, -1);
-    let list = column(14);
+    side.set_size_request(220, -1);
+    let list = column(12);
     for (text, bytes, from, to) in [
         ("Przygotowanie instalatora", win98!("edit-paste"), 0.0, 2.0),
         ("Zbieranie informacji o komputerze", win98!("computer"), 2.0, 8.0),
@@ -281,7 +292,7 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     ] {
         let line = row(10);
         line.add_css_class("c-phase");
-        line.append(&icon98(bytes, 32));
+        line.append(&plate(&icon98(bytes, 32)));
         let words = label(text, "c-phase-name");
         words.set_max_width_chars(20);
         line.append(&words);
@@ -291,9 +302,11 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     side.append(&list);
     side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let time = row(10);
-    time.append(&icon98(win98!("clock"), 32));
+    time.append(&plate(&icon98(win98!("clock"), 32)));
     let texts = column(2);
-    texts.append(&label("Szacowany czas do końca:", "c-phase-name"));
+    let estimate = label("Szacowany czas do końca:", "c-phase-name");
+    estimate.set_max_width_chars(16);
+    texts.append(&estimate);
     texts.append(&ui.eta);
     time.append(&texts);
     side.append(&time);
@@ -301,12 +314,15 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     ui.bubble.set_halign(gtk::Align::Start);
     ui.bubble.set_margin_top(0);
     ui.bubble.set_justify(gtk::Justification::Left);
+    ui.bubble.set_max_width_chars(20);
     side.append(&ui.bubble);
     side.append(&ui.zywy);
     let spacer = column(0);
     spacer.set_vexpand(true);
     side.append(&spacer);
-    side.append(&png(include_bytes!("../assets/ll-wide.png"), 190, 32, "Laghert Labs"));
+    // Plik ma 460 px szerokości i bez ograniczenia rozpycha cały pasek.
+    let logo = png(include_bytes!("../assets/ll-wide.png"), 180, 30, "Laghert Labs");
+    side.append(&adw::Clamp::builder().maximum_size(180).child(&logo).build());
 
     let dialog = column(0);
     dialog.add_css_class("c-window");

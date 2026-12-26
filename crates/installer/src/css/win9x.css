@@ -90,3 +90,9 @@ window.t-win9x, window.t-win9x * { font-size: 16px; }
 .t-win9x .c-list .c-box, .t-win9x .c-list .c-mark { opacity: 0; margin-right: 0; -gtk-icon-size: 1px; min-width: 0; min-height: 0; border: none; padding: 0; background: none; }
 .t-win9x .c-panel { border: none; background: none; padding: 0 6px; }
 .t-win9x .c-desk .c-size { color: #ffffff; }
+.t-win9x .c-side { padding: 14px 10px; }
+.t-win9x .c-plate { background: #c0c0c0; border: 2px solid; border-color: #ffffff #606060 #606060 #ffffff; padding: 3px; }
+.t-win9x .c-phase.current .c-plate { background: #ffffff; border-color: #ffff00; }
+.t-win9x .c-phase.later .c-plate { background: #a8a8a8; }
+.t-win9x .c-phase.later { opacity: 1; }
+.t-win9x .c-phase.later .c-phase-name { color: #c8c8c8; }
