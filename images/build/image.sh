@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Składa gotowy obraz systemu dla jednego środowiska. Użycie: image.sh DE
+# Składa gotowy obraz systemu dla jednego środowiska (po packages.sh). Użycie: image.sh DE
 set -euo pipefail
 desktop=$1
 case $desktop in
@@ -8,24 +8,6 @@ case $desktop in
     xfce) dm=lightdm ;;
     *) echo "nieznane środowisko: $desktop" >&2; exit 2 ;;
 esac
-
-power=()
-# tuned-ppd udostępnia to samo API co power-profiles-daemon i kłóci się z nim.
-rpm -q tuned-ppd >/dev/null 2>&1 && power=(--exclude=power-profiles-daemon)
-printf 'timeout=20\nretries=10\nfastestmirror=True\n' >>/etc/dnf/dnf.conf
-# shellcheck disable=SC2046
-dnf -y install --setopt=install_weak_deps=False "${power[@]}" \
-    $(cat /ctx/build/packages-common /ctx/build/packages-"$desktop")
-
-# wl: tylko gdy moduł pasuje do jądra obrazu, inaczej dnf ściągnąłby drugie jądro.
-kernel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)
-if compgen -G "/ctx/akmods/kmods/kmod-wl-$kernel-*.rpm" >/dev/null; then
-    dnf -y install --setopt=install_weak_deps=False /ctx/akmods/common/broadcom-wl-*.rpm /ctx/akmods/kmods/kmod-wl-"$kernel"-*.rpm
-    # Paczka blokuje też brcmfmac i brcmsmac, na których działa większość kart Broadcom.
-    rm -f /usr/lib/modprobe.d/broadcom-wl-blacklist.conf /usr/lib/dracut/dracut.conf.d/20-wl.conf
-else
-    echo "UWAGA: brak sterownika wl dla jądra $kernel" >&2
-fi
 
 cp -a /out/. /
 if [[ $desktop != crystalde ]]; then
@@ -82,6 +64,10 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 update-desktop-database /usr/share/applications
 
+# Znak CrystalOS w „O systemie”; ekran startowy podmienia packages.sh.
+sed -i '/^LOGO=/d' /usr/lib/os-release
+echo 'LOGO=crystalos' >>/usr/lib/os-release
+
 # Każdy plik wykonywalny musi mieć komplet bibliotek.
 missing=0
 for f in /usr/bin/{lfiles,lvideos,lterm,lstore,amethyst,llwm,crystal-*} /usr/libexec/XDGPortaLL /usr/lib/wayfire/*.so; do
@@ -92,7 +78,10 @@ for f in /usr/bin/{lfiles,lvideos,lterm,lstore,amethyst,llwm,crystal-*} /usr/lib
     fi
 done
 ((missing == 0))
-# Przeglądarkę wybiera się w instalatorze (Flatpak); druga kopia w obrazie tylko by się myliła.
-dnf -y remove firefox firefox-langpacks
+# RPM Fusion (m.in. Steam i kodeki) dla pakietów doinstalowywanych na komputerze. Dopiero na końcu,
+# żeby nie zmieniać tego, z czego składa się sam obraz.
+dnf -y install \
+    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
 dnf clean all
 rm -rf /var/cache/* /var/log/* /var/lib/dnf

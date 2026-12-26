@@ -1,6 +1,6 @@
 alsa-lib-devel cairo-devel cargo clang-devel cmake fontconfig-devel freetype-devel gcc gcc-c++
 gdk-pixbuf2-devel gettext git glm-devel glslang glslc gtk4-devel gtk4-layer-shell-devel hwdata-devel lcms2-devel
-libX11-devel libadwaita-devel libcap-devel libdisplay-info-devel libdrm-devel libevdev-devel
+libX11-devel libadwaita-devel libcap-devel libdisplay-info-devel libdrm-devel libevdev-devel flatpak-devel
 libglvnd-devel libinput-devel libliftoff-devel libseat-devel libxcb-devel libxkbcommon-devel
 libxml2-devel make mesa-libEGL-devel mesa-libgbm-devel meson mpv-devel
 ninja-build openssl-devel pango-devel pam-devel pipewire-devel pixman-devel pkgconf-pkg-config

@@ -8,6 +8,7 @@ token_file=/run/secrets/github_token
 while IFS='|' read -r name url sha; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     dest=/src/$name
+    [[ -e $dest ]] && continue # pobrane we wcześniejszej warstwie
     if [[ -f /local-sources/$name.tar.gz ]]; then
         mkdir -p "$dest"
         tar -xzf "/local-sources/$name.tar.gz" -C "$dest"
@@ -27,3 +28,13 @@ while IFS='|' read -r name url sha; do
     fi
     echo "$name: $sha"
 done < /ctx/sources.lock
+
+# Programy spoza sources.lock tylko do testów lokalnych (np. lpm, zanim ma repozytorium).
+for archive in /local-sources/*.tar.gz; do
+    [[ -e $archive ]] || continue
+    name=$(basename "$archive" .tar.gz)
+    [[ -d /src/$name ]] && continue
+    mkdir -p "/src/$name"
+    tar -xzf "$archive" -C "/src/$name"
+    echo "$name: dodatkowe lokalne archiwum"
+done

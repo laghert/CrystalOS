@@ -1,8 +1,17 @@
 #!/usr/bin/bash
 # Jedyne polecenia, które Quartz wykonuje jako root (przez pkexec).
 set -euo pipefail
+here=$(dirname "$(realpath "$0")")
 case ${1:-} in
-    upgrade) exec bootc upgrade ;;
-    rollback) exec bootc rollback ;;
+    upgrade) exec "$here/upgrade" ;;
+    upgrade-clean) exec "$here/upgrade" --clean ;;
+    rollback)
+        # Z doinstalowanymi pakietami „bootc” odmawia.
+        tool=bootc
+        if "$here/layered" >/dev/null; then
+            tool=rpm-ostree
+        fi
+        exec "$tool" rollback
+        ;;
     *) echo "nieznane polecenie" >&2; exit 2 ;;
 esac

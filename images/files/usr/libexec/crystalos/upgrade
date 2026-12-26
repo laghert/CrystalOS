@@ -1,0 +1,51 @@
+#!/usr/bin/bash
+# Jedyna droga aktualizacji systemu: używa jej automat w tle i Quartz (przez system-action).
+# Wersji, która raz nie przeszła testu po starcie, nie pobiera ponownie (bez tego cofanie
+# i pobieranie szłyby w kółko) i kończy się kodem 3.
+# --background: obraz spoza rejestru (lokalny) zostaje w spokoju.
+# --clean: usuwa przy tym doinstalowane pakiety, gdy któryś blokuje aktualizację.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+state=${CRYSTALOS_STATE:-/var/lib/crystalos}
+
+image=$(rpm-ostree status --json | python3 -I -c '
+import json, sys
+for d in json.load(sys.stdin)["deployments"]:
+    if d.get("booted"):
+        ref = d.get("container-image-reference", "")
+        for mark in ("docker://", "ostree-unverified-registry:"):
+            if mark in ref:
+                print(ref.split(mark, 1)[1])
+                break
+')
+if [[ -n $image ]]; then
+    remote=$(skopeo inspect --format '{{.Digest}}' "docker://$image")
+    if [[ -f $state/bad-digests ]] && grep -qxF "$remote" "$state/bad-digests"; then
+        echo "Nie pobrano: najnowsza wersja systemu nie wystartowała na tym komputerze."
+        echo "Aktualizacja ruszy, gdy wyjdzie nowsza."
+        echo "Pominięta wersja: $remote"
+        exit 3
+    fi
+elif [[ ${1:-} == --background ]]; then
+    exit 0
+fi
+
+blocked=$state/update-blocked
+if packages=$("$here/layered"); then
+    if [[ ${1:-} == --clean ]]; then
+        args=()
+        for p in $packages; do
+            args+=("--uninstall=$p")
+        done
+        rpm-ostree upgrade "${args[@]}"
+    elif ! rpm-ostree upgrade; then
+        # Doinstalowany pakiet może się nie zgadzać z nową wersją. Nic sami nie usuwamy, tylko dajemy znać.
+        mkdir -p "$state"
+        echo "$packages" >"$blocked"
+        exit 1
+    fi
+    rm -f "$blocked"
+    exit 0
+fi
+rm -f "$blocked"
+exec bootc upgrade

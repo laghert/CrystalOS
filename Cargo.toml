@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/backend", "crates/ui", "crates/installer", "crates/firstboot", "crates/quartz"]
+members = ["crates/core", "crates/backend", "crates/ui", "crates/firstboot", "crates/quartz"]
+# Instalator buduje się osobno: sięga po Calcite z prywatnego CrystalDE, a obraz systemu i testy
+# reszty nie mogą od tego zależeć.
+exclude = ["crates/installer"]
 
 [workspace.package]
 version = "0.1.0"

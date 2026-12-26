@@ -45,7 +45,7 @@ builder() {
 }
 
 sync_sources() {
-    tar -C "$ROOT" --exclude=./target --exclude=./.git --exclude=./output -cz . |
+    tar -C "$ROOT" --exclude=./target --exclude=./crates/installer/target --exclude=./.git --exclude=./output -cz . |
         "${SSH[@]}" 'rm -rf /root/CrystalOS && mkdir -p /root/CrystalOS /root/local-sources && tar -xz -C /root/CrystalOS'
     # Kopie drzew roboczych (z niezacommitowanymi zmianami); żaden token nie trafia do maszyny.
     # Pozostałe programy pobierają się z GitHuba w wersjach z sources.lock.
