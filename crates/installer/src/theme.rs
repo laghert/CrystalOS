@@ -73,6 +73,8 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     shell.set_hexpand(true);
     shell.set_vexpand(true);
     ui.shell.append(&shell);
+    // Po przełożeniu przycisku Enter nadal ma znaczyć „Dalej”.
+    ui.win.set_default_widget(Some(&ui.next));
 }
 
 fn flat(class: &str) -> gtk::Widget {

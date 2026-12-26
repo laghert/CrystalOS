@@ -207,7 +207,11 @@ pub fn build(app: &adw::Application, live: bool) {
     ui.next.connect_clicked(move |_| advance(&u));
 
     theme::apply(&ui, start_theme);
-    win.set_default_widget(Some(&ui.next));
+    // Ruch myszką gdziekolwiek budzi Aksela.
+    let motion = gtk::EventControllerMotion::new();
+    let u = ui.clone();
+    motion.connect_motion(move |_, _, _| u.zywy.wake());
+    win.add_controller(motion);
     refresh_size(&ui);
     let start = demo.unwrap_or(0).min(PAGES.len() - 1);
     show(&ui, start);

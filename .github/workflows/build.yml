@@ -76,7 +76,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Kontener instalatora
-        run: sudo podman build --cap-add sys_admin --security-opt label=disable -f iso/Containerfile -t localhost/crystalos-installer .
+        env:
+          SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
+        run: |
+          sudo --preserve-env=SOURCES_TOKEN podman build --cap-add sys_admin --security-opt label=disable \
+            --secret id=github_token,env=SOURCES_TOKEN -f iso/Containerfile -t localhost/crystalos-installer .
       - name: ISO
         run: |
           mkdir -p output

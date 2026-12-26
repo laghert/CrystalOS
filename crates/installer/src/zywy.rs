@@ -681,7 +681,7 @@ impl Zywy {
         self.queue_draw();
     }
 
-    fn wake(&self) {
+    pub fn wake(&self) {
         self.imp().active.set(self.imp().time.get());
     }
 
