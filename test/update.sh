@@ -9,7 +9,8 @@ cat >"$T/bin/rpm-ostree" <<'F'
 #!/bin/sh
 if [ "$1" != status ]; then
     echo "$@" >>"$CRYSTALOS_STATE/rpm-ostree.log"
-    exit 0
+    [ ! -f "$CRYSTALOS_STATE/conflict" ]
+    exit
 fi
 layered='[]'
 [ ! -f "$CRYSTALOS_STATE/layered" ] || layered='["htop"]'
@@ -32,4 +33,13 @@ rm "$T/bad-digests"
 touch "$T/layered"
 "$S" >/dev/null
 [[ $(cat "$T/rpm-ostree.log") == upgrade && ! -f $T/bootc.log ]] || { echo "pakiety lokalne: zła droga aktualizacji"; exit 1; }
+# Konflikt pakietu: zostaje ślad dla powiadomienia i Quartz, nic nie jest usuwane samo.
+touch "$T/conflict"
+"$S" >/dev/null && { echo "konflikt przeszedł bez błędu"; exit 1; }
+[[ $(cat "$T/update-blocked") == htop ]] || { echo "brak informacji o blokadzie"; exit 1; }
+rm "$T/conflict" "$T/rpm-ostree.log"
+"$(dirname "$S")/system-action" upgrade-clean
+[[ $(cat "$T/rpm-ostree.log") == "upgrade --uninstall=htop" ]] || { echo "złe usuwanie pakietów"; exit 1; }
+"$S" >/dev/null
+[[ ! -f $T/update-blocked ]] || { echo "blokada została po udanej aktualizacji"; exit 1; }
 echo OK

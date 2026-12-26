@@ -2,11 +2,20 @@
 # Jedyne polecenia, które Quartz wykonuje jako root (przez pkexec).
 set -euo pipefail
 tool=bootc
-if "$(dirname "$(realpath "$0")")/layered"; then
+packages=
+if packages=$("$(dirname "$(realpath "$0")")/layered"); then
     tool=rpm-ostree
 fi
 case ${1:-} in
     upgrade) exec "$tool" upgrade ;;
     rollback) exec "$tool" rollback ;;
+    upgrade-clean)
+        # Aktualizacja z usunięciem doinstalowanych pakietów, gdy któryś ją blokuje.
+        args=()
+        for p in $packages; do
+            args+=("--uninstall=$p")
+        done
+        exec rpm-ostree upgrade "${args[@]}"
+        ;;
     *) echo "nieznane polecenie" >&2; exit 2 ;;
 esac

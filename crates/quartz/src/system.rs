@@ -22,6 +22,10 @@ pub struct Deployment {
     pub timestamp: u64,
     #[serde(default)]
     pub container_image_reference: String,
+    #[serde(default)]
+    pub requested_packages: Vec<String>,
+    #[serde(default)]
+    pub requested_local_packages: Vec<String>,
 }
 
 impl Deployment {
@@ -57,6 +61,25 @@ impl Status {
     /// Nowa wersja czekająca na restart.
     pub fn staged(&self) -> Option<&Deployment> {
         self.deployments.iter().find(|d| d.staged)
+    }
+
+    /// Pakiety doinstalowane do systemu (w tym czekające na restart).
+    pub fn extra_packages(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .deployments
+            .first()
+            .into_iter()
+            .chain(self.booted())
+            .flat_map(|d| {
+                d.requested_packages
+                    .iter()
+                    .chain(&d.requested_local_packages)
+            })
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
     }
 
     /// Wersja, do której można wrócić.
@@ -172,6 +195,12 @@ mod tests {
             "ghcr.io/laghert/crystalos:crystalde"
         );
         assert!(Status::parse("x").is_err());
+        assert!(s.extra_packages().is_empty());
+        let layered = Status::parse(
+            r#"{"deployments":[{"requested-packages":["htop","vim"]},{"booted":true,"requested-packages":["htop"]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(layered.extra_packages(), ["htop", "vim"]);
     }
 
     #[test]
