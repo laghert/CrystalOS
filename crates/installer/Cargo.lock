@@ -182,6 +182,7 @@ dependencies = [
  "crystalos-ui",
  "gtk4",
  "libadwaita",
+ "pango",
  "serde_json",
 ]
 

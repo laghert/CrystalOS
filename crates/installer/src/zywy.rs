@@ -191,7 +191,7 @@ fn sparkle(s: &gtk::Snapshot, x: f32, y: f32, r: f32) {
 fn text(widget: &Zywy, s: &gtk::Snapshot, value: &str, x: f32, y: f32, size: f32, weight: pango::Weight, width: f32, colour: &str) {
     let layout = widget.create_pango_layout(Some(value));
     let mut font = pango::FontDescription::new();
-    font.set_family("Adwaita Sans, Inter, Sans");
+    font.set_family("Nunito, Adwaita Sans, Sans");
     font.set_weight(weight);
     font.set_absolute_size(f64::from(size * pango::SCALE as f32));
     layout.set_font_description(Some(&font));

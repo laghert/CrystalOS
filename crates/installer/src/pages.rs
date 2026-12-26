@@ -9,6 +9,12 @@ use crystalos_ui::{Cancel, Event, TaskView, spawn};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+macro_rules! ikona {
+    ($name:literal) => {
+        icon(include_bytes!(concat!("../assets/ikony/", $name, ".png")))
+    };
+}
+
 const LOCALES: [(&str, &str); 4] = [("Polski", "pl_PL.UTF-8"), ("English", "en_US.UTF-8"), ("Deutsch", "de_DE.UTF-8"), ("Українська", "uk_UA.UTF-8")];
 const LAYOUTS: [(&str, &str); 4] = [("Polski (programisty)", "pl"), ("US", "us"), ("Niemiecki", "de"), ("Ukraiński", "ua")];
 const HOME_FS: [&str; 3] = ["btrfs", "ext4", "xfs"];
@@ -163,7 +169,7 @@ pub fn build(app: &adw::Application, live: bool) {
         back: gtk::Button::with_label("Wstecz"),
         next: gtk::Button::builder().label("Dalej").css_classes(["suggested-action"]).build(),
         page: Cell::new(0),
-        password2: password_entry("Wpisz jeszcze raz"),
+        password2: password_entry("Wpisz jeszcze raz", &ikona!("klodka-ok")),
         advanced: Cell::new(false),
         confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["crystal-danger"]).build(),
         summary: column(),
@@ -220,7 +226,7 @@ pub fn build(app: &adw::Application, live: bool) {
     for l in [&ui.title, &ui.subtitle] {
         head.append(l);
     }
-    let head = adw::Clamp::builder().maximum_size(720).child(&head).margin_top(40).margin_bottom(28).margin_start(24).margin_end(24).build();
+    let head = adw::Clamp::builder().maximum_size(720).child(&head).margin_top(12).margin_bottom(14).margin_start(24).margin_end(24).build();
     let nav = gtk::Box::builder().spacing(12).css_classes(["crystal-nav"]).build();
     nav.append(&ui.back);
     nav.append(&gtk::Box::builder().hexpand(true).build());
@@ -557,14 +563,16 @@ fn icon(png: &'static [u8]) -> gtk::gdk::Texture {
     gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(png)).expect("wbudowany PNG")
 }
 
-macro_rules! ikona {
-    ($name:literal) => {
-        icon(include_bytes!(concat!("../assets/ikony/", $name, ".png")))
-    };
+fn text_entry(text: &str, placeholder: &str, left: &gtk::gdk::Texture) -> gtk::Entry {
+    let entry = gtk::Entry::builder().text(text).placeholder_text(placeholder).hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
+    entry.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(left));
+    entry
 }
 
-fn password_entry(placeholder: &str) -> gtk::Entry {
-    let entry = gtk::Entry::builder().placeholder_text(placeholder).visibility(false).input_purpose(gtk::InputPurpose::Password).hexpand(true).css_classes(["crystal-field"]).build();
+fn password_entry(placeholder: &str, left: &gtk::gdk::Texture) -> gtk::Entry {
+    let entry = text_entry("", placeholder, left);
+    entry.set_visibility(false);
+    entry.set_input_purpose(gtk::InputPurpose::Password);
     entry.set_icon_from_paintable(gtk::EntryIconPosition::Secondary, Some(&ikona!("oko")));
     entry.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, Some("Pokaż albo ukryj hasło"));
     entry
@@ -591,14 +599,14 @@ fn strength(password: &str) -> usize {
 
 const STRENGTH: [&str; 6] = ["", "Bardzo słabe", "Słabe", "Może być", "Mocne", "Jak kryształ!"];
 
-/// Nagłówek pola nad kontrolką, powiązany z nią dla czytnika ekranu.
+/// Pole w jednej karcie: kolorowy nagłówek zrośnięty z miejscem do pisania.
 fn field(title: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 7);
-    let label = gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-field-title"]).build();
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["crystal-card"]).overflow(gtk::Overflow::Hidden).build();
+    let label = gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-card-head"]).build();
     label.set_mnemonic_widget(Some(control));
-    column.append(&label);
-    column.append(control);
-    column
+    card.append(&label);
+    card.append(control);
+    card
 }
 
 /// Duży kafel włącz/wyłącz z ikoną i opisem.
@@ -624,22 +632,21 @@ fn option_card(picture: &gtk::gdk::Texture, title: &str, note: &str, on: bool, s
 
 fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
     let user = ui.cfg.borrow().user.clone();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 11);
     body.set_margin_end(24);
     body.set_margin_start(8);
 
-    let full = gtk::Entry::builder().text(&user.full_name).placeholder_text("np. Ola Nowak").activates_default(true).css_classes(["crystal-field", "big"]).build();
-    let login = gtk::Entry::builder().text(&user.name).placeholder_text("ola").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
-    login.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(&ikona!("osoba")));
-    let host = gtk::Entry::builder().text("crystal").hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
-    host.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(&ikona!("komputer")));
+    let full = text_entry(&user.full_name, "np. Ola Nowak", &ikona!("osoba"));
+    full.add_css_class("big");
+    let login = text_entry(&user.name, "ola", &ikona!("osoba"));
+    let host = text_entry("crystal", "crystal", &ikona!("komputer"));
     body.append(&field("Jak masz na imię?", &full));
     let ids = gtk::Box::builder().spacing(14).homogeneous(true).build();
     ids.append(&field("Nazwa do logowania", &login));
     ids.append(&field("Nazwa komputera", &host));
     body.append(&ids);
 
-    let password = password_entry("Wymyśl hasło");
+    let password = password_entry("Wymyśl hasło", &ikona!("klodka"));
     password.set_text(&user.password);
     let again = ui.password2.clone();
     again.set_text(&user.password);
@@ -658,7 +665,7 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
     meter.append(&verdict);
     body.append(&meter);
 
-    let options = gtk::Box::builder().spacing(14).homogeneous(true).margin_top(4).build();
+    let options = gtk::Box::builder().spacing(14).homogeneous(true).build();
     let u = ui.clone();
     options.append(&option_card(&ikona!("korona"), "Administrator", "Może zmieniać system", user.admin, move |v| u.cfg.borrow_mut().user.admin = v));
     let u = ui.clone();
