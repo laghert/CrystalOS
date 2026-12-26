@@ -1,5 +1,6 @@
 //! Odczyt stanu maszyny: dyski, partycje, sieci, GPU.
 
+use crate::i18n::{tr, trf};
 use serde_json::Value;
 use std::process::Command;
 
@@ -49,8 +50,8 @@ pub fn example_disks() -> Vec<Device> {
         contents: contents.into(),
     };
     vec![
-        disk("/dev/przyklad1", 476, "Przykładowy dysk NVMe", "NVMe", "Teraz są tu: Windows albo dane z Windowsa"),
-        disk("/dev/przyklad2", 931, "Przykładowy dysk na dane", "Dysk talerzowy", "Wygląda na pusty"),
+        disk("/dev/przyklad1", 476, tr("Przykładowy dysk NVMe"), "NVMe", &trf("Teraz są tu: {what}", &[("what", tr("Windows albo dane z Windowsa"))])),
+        disk("/dev/przyklad2", 931, tr("Przykładowy dysk na dane"), tr("Dysk talerzowy"), tr("Wygląda na pusty")),
     ]
 }
 
@@ -72,11 +73,11 @@ fn medium(v: &Value) -> &'static str {
 fn contents(v: &Value) -> String {
     fn walk(v: &Value, found: &mut Vec<&'static str>) {
         let name = match v["fstype"].as_str() {
-            Some("ntfs") | Some("BitLocker") => Some("Windows albo dane z Windowsa"),
-            Some("ext4" | "btrfs" | "xfs") => Some("Linux albo dane z Linuksa"),
-            Some("crypto_LUKS") => Some("zaszyfrowane dane"),
-            Some("apfs" | "hfsplus") => Some("dane z macOS"),
-            Some("exfat") => Some("pliki (exFAT)"),
+            Some("ntfs") | Some("BitLocker") => Some(tr("Windows albo dane z Windowsa")),
+            Some("ext4" | "btrfs" | "xfs") => Some(tr("Linux albo dane z Linuksa")),
+            Some("crypto_LUKS") => Some(tr("zaszyfrowane dane")),
+            Some("apfs" | "hfsplus") => Some(tr("dane z macOS")),
+            Some("exfat") => Some(tr("pliki (exFAT)")),
             _ => None,
         };
         if let Some(n) = name.filter(|n| !found.contains(n)) {
@@ -88,7 +89,7 @@ fn contents(v: &Value) -> String {
     }
     let mut found = Vec::new();
     walk(v, &mut found);
-    if found.is_empty() { "Wygląda na pusty".into() } else { format!("Teraz są tu: {}", found.join(", ")) }
+    if found.is_empty() { tr("Wygląda na pusty").into() } else { trf("Teraz są tu: {what}", &[("what", &found.iter().map(|f| tr(f)).collect::<Vec<_>>().join(", "))]) }
 }
 
 fn collect(v: &Value, kind: &str, out: &mut Vec<Device>) {

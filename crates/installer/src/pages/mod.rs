@@ -13,6 +13,7 @@ pub use install::install;
 pub use region::{LAYOUTS, LOCALES};
 pub use summary::fill_summary;
 
+use crate::i18n::{message, size, tr, trf};
 use crate::rysunki;
 use crate::system;
 use crate::theme::Theme;
@@ -23,7 +24,7 @@ use account::{account, peek};
 use adw::prelude::*;
 use apps::apps;
 use crystalos_core::config::{Disk, HomePartition};
-use crystalos_core::size::{estimate, human};
+use crystalos_core::size::estimate;
 use crystalos_ui::{Cancel, Event, spawn};
 use disk::disk;
 use extras::{extras, toggle};

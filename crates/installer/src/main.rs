@@ -4,6 +4,7 @@
 mod bryla;
 mod desktop;
 mod gry;
+mod i18n;
 mod pages;
 mod rysunki;
 mod scena;

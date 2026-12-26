@@ -19,58 +19,63 @@ pub fn fill_summary(ui: &Rc<Ui>) {
     let c = &ui.catalog;
     let names = |ids: &[String], f: &dyn Fn(&str) -> Option<String>| {
         let v: Vec<String> = ids.iter().filter_map(|i| f(i)).collect();
-        if v.is_empty() { "brak".into() } else { v.join(", ") }
+        if v.is_empty() { tr("brak").into() } else { v.join(", ") }
     };
     let disk = match &cfg.disk {
         Disk::Auto { device, .. } => {
             let size_mb = ui.disk_size_mb.get();
             if size_mb > 0 {
-                format!("{device} ({}, cały dysk zostanie skasowany)", human(size_mb))
+                trf("{device} ({size}, cały dysk zostanie skasowany)", &[("device", device), ("size", &size(size_mb))])
             } else {
-                format!("{device} (cały dysk zostanie skasowany)")
+                trf("{device} (cały dysk zostanie skasowany)", &[("device", device)])
             }
         }
-        Disk::Manual { efi, boot, root, home, format_efi, .. } => format!(
-            "EFI {efi}{}, /boot {boot} (formatowanie), system {root} (formatowanie){}",
-            if *format_efi { " (formatowanie)" } else { "" },
-            home.as_ref().map(|h| format!(", dom {}{}", h.device, if h.format { " (formatowanie)" } else { "" })).unwrap_or_default(),
-        ),
+        Disk::Manual { efi, boot, root, home, format_efi, .. } => {
+            let format = tr("(formatowanie)");
+            let efi = if *format_efi { format!("{efi} {format}") } else { efi.clone() };
+            let mut text = trf("EFI {efi}, /boot {boot}, system {root}", &[("efi", &efi), ("boot", &format!("{boot} {format}")), ("root", &format!("{root} {format}"))]);
+            if let Some(h) = home {
+                let device = if h.format { format!("{} {format}", h.device) } else { h.device.clone() };
+                text = format!("{text}, {}", trf("dom {device}", &[("device", &device)]));
+            }
+            text
+        }
     };
-    let size = estimate(c, &cfg);
+    let estimated = estimate(c, &cfg);
     while let Some(child) = ui.summary.first_child() {
         ui.summary.remove(&child);
     }
     let sections: [Section; 3] = [
-        ("Dysk", "drive-harddisk-symbolic", "green", 5, vec![
-            ("Miejsce instalacji", disk),
-            ("Szyfrowanie", if cfg.disk.passphrase().is_some() { "tak, hasło przy każdym starcie".into() } else { "nie (z cudzych rąk dane da się odczytać)".into() }),
-            ("Plik wymiany", format!("{} GB", cfg.disk.swap_gb())),
+        (tr("Dysk"), "drive-harddisk-symbolic", "green", 5, vec![
+            (tr("Miejsce instalacji"), disk),
+            (tr("Szyfrowanie"), if cfg.disk.passphrase().is_some() { tr("tak, hasło przy każdym starcie").into() } else { tr("nie (z cudzych rąk dane da się odczytać)").into() }),
+            (tr("Plik wymiany"), format!("{} GB", cfg.disk.swap_gb())),
         ]),
-        ("Komputer", "computer-symbolic", "blue", 2, vec![
-            ("Konto", format!("{} na komputerze {}{}", cfg.user.name, cfg.hostname, if cfg.user.autologin { ", bez logowania" } else { "" })),
-            ("Język, klawiatura, strefa", format!("{}, {}, {}", cfg.locale, cfg.keyboard, cfg.timezone)),
+        (tr("Komputer"), "computer-symbolic", "blue", 2, vec![
+            (tr("Konto"), format!("{}{}", trf("{user} na komputerze {host}", &[("user", &cfg.user.name), ("host", &cfg.hostname)]), if cfg.user.autologin { tr(", bez logowania") } else { "" })),
+            (tr("Język, klawiatura, strefa"), format!("{}, {}, {}", cfg.locale, cfg.keyboard, cfg.timezone)),
         ]),
-        ("Programy", "view-app-grid-symbolic", "pink", 6, vec![
-            ("Pulpit", c.desktop(&cfg.desktop).map_or("?".into(), |d| d.name.clone())),
-            ("Sterowniki NVIDIA", if cfg.nvidia { "tak".into() } else { "nie".into() }),
-            ("Zgodność", names(&cfg.compat, &|i| c.compat(i).map(|x| x.name.clone()))),
-            ("Aplikacje", names(&cfg.apps, &|i| c.app(i).map(|x| x.name.clone()))),
-            ("Rozmiar", format!("około {} do pobrania, {} na dysku", human(size.download), human(size.disk))),
+        (tr("Programy"), "view-app-grid-symbolic", "pink", 6, vec![
+            (tr("Pulpit"), c.desktop(&cfg.desktop).map_or("?".into(), |d| d.name.clone())),
+            (tr("Sterowniki NVIDIA"), if cfg.nvidia { tr("tak").into() } else { tr("nie").into() }),
+            (tr("Zgodność"), names(&cfg.compat, &|i| c.compat(i).map(|x| tr(&x.name).to_string()))),
+            (tr("Aplikacje"), names(&cfg.apps, &|i| c.app(i).map(|x| x.name.clone()))),
+            (tr("Rozmiar"), trf("około {down} do pobrania, {disk} na dysku", &[("down", &size(estimated.download)), ("disk", &size(estimated.disk))])),
         ]),
     ];
     // Czerwony pasek nad potwierdzeniem: który dysk i że nie ma odwrotu.
     let name = ui.disk_name.borrow();
     let what = match &cfg.disk {
-        Disk::Auto { device, .. } if name.is_empty() => format!("Cały dysk {device} zostanie skasowany."),
-        Disk::Auto { device, .. } => format!("Cały dysk {name} ({device}) zostanie skasowany."),
-        Disk::Manual { boot, root, .. } => format!("Partycje {boot} i {root} (oraz zaznaczone do formatowania) zostaną skasowane."),
+        Disk::Auto { device, .. } if name.is_empty() => trf("Cały dysk {device} zostanie skasowany.", &[("device", device)]),
+        Disk::Auto { device, .. } => trf("Cały dysk {name} ({device}) zostanie skasowany.", &[("name", &name), ("device", device)]),
+        Disk::Manual { boot, root, .. } => trf("Partycje {boot} i {root} (oraz zaznaczone do formatowania) zostaną skasowane.", &[("boot", boot), ("root", root)]),
     };
-    ui.danger.set_label(&format!("⚠  {what} Tego nie da się cofnąć."));
+    ui.danger.set_label(&trf("⚠  {what} Tego nie da się cofnąć.", &[("what", &what)]));
     for (title, icon, colour, page, rows) in sections {
-        let (outer, inside) = card(title, icon, colour);
+        let (outer, inside) = card(tr(title), icon, colour);
         if let Some(head) = outer.first_child().and_downcast::<gtk::Box>() {
-            let change = gtk::Button::builder().label("Zmień").css_classes(["c-change"]).halign(gtk::Align::End).hexpand(true).build();
-            change.update_property(&[gtk::accessible::Property::Label(&format!("Zmień: {title}"))]);
+            let change = gtk::Button::builder().label(tr("Zmień")).css_classes(["c-change"]).halign(gtk::Align::End).hexpand(true).build();
+            change.update_property(&[gtk::accessible::Property::Label(&trf("Zmień: {title}", &[("title", tr(title))]))]);
             let ui = ui.clone();
             change.connect_clicked(move |_| show(&ui, page));
             head.append(&change);

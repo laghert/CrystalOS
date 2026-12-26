@@ -1,5 +1,6 @@
 //! Okno instalatora: stan, przechodzenie między ekranami i to, co mówi Aksel.
 
+use crate::i18n::{self, message, size, tr, trf};
 use crate::theme::Theme;
 use crate::widgets::{column, label, row};
 use crate::zywy::{Mood, Zywy};
@@ -7,7 +8,7 @@ use crate::{pages, system, theme};
 use adw::prelude::*;
 use crystalos_core::catalog::Catalog;
 use crystalos_core::config::{Disk, InstallConfig, User};
-use crystalos_core::size::{estimate, human};
+use crystalos_core::size::estimate;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -143,7 +144,7 @@ fn wrapped(text: &str, width: usize) -> String {
 }
 
 fn size_text(download: u64, disk: u64) -> String {
-    format!("Pobranie ~{}  •  Na dysku ~{}", human(download), human(disk))
+    trf("Pobranie ~{down}  •  Na dysku ~{disk}", &[("down", &size(download)), ("disk", &size(disk))])
 }
 
 /// Przelicza rozmiary w stopce; zmianę pokazuje jako płynne liczenie i krótkie „+120 MB”.
@@ -156,7 +157,7 @@ pub fn refresh_size(ui: &Rc<Ui>) {
     }
     let change = s.download as i64 - download as i64;
     if change != 0 {
-        ui.delta.set_label(&format!("{}{}", if change > 0 { "+" } else { "−" }, human(change.unsigned_abs())));
+        ui.delta.set_label(&format!("{}{}", if change > 0 { "+" } else { "−" }, size(change.unsigned_abs())));
         ui.delta.set_visible(true);
         let u = ui.clone();
         let shown = ui.delta.label();
@@ -198,7 +199,7 @@ fn themes_menu(ui: &Rc<Ui>) {
     let popover = gtk::Popover::builder().child(&list).build();
     let mut first: Option<gtk::CheckButton> = None;
     for (theme, _, name) in Theme::ALL {
-        let button = gtk::CheckButton::builder().label(name).active(theme == ui.theme.get()).build();
+        let button = gtk::CheckButton::builder().label(tr(name)).active(theme == ui.theme.get()).build();
         button.set_group(first.as_ref());
         first.get_or_insert_with(|| button.clone());
         let (u, popover) = (ui.clone(), popover.clone());
@@ -206,13 +207,13 @@ fn themes_menu(ui: &Rc<Ui>) {
             if b.is_active() {
                 popover.popdown();
                 theme::apply(&u, theme);
-                say(&u, Mood::Happy, "Nowe wdzianko! Jak wyglądam?");
+                say(&u, Mood::Happy, tr("Nowe wdzianko! Jak wyglądam?"));
             }
         });
         list.append(&button);
     }
     ui.themes.set_popover(Some(&popover));
-    ui.themes.update_property(&[gtk::accessible::Property::Label("Motyw")]);
+    ui.themes.update_property(&[gtk::accessible::Property::Label(tr("Motyw"))]);
 }
 
 fn tail() -> gtk::DrawingArea {
@@ -249,7 +250,7 @@ fn step_row(i: usize) -> gtk::Box {
     let (_, _, name, icon, colour) = PAGES[i];
     let b = gtk::Box::builder().spacing(11).css_classes(["c-step"]).build();
     b.append(&crate::widgets::tile(icon, colour));
-    let text = label(name, "c-step-name");
+    let text = label(tr(name), "c-step-name");
     text.set_hexpand(true);
     text.set_wrap(false);
     b.append(&text);
@@ -281,8 +282,45 @@ pub fn build(app: &adw::Application, live: bool) {
         cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
         cfg.disk = Disk::Auto { device: "/dev/vda".into(), passphrase: None, swap_gb: 4 };
     }
+    i18n::set(&env("CRYSTALOS_JEZYK").map_or_else(|| cfg.locale.clone(), |l| l));
+    if let Some(locale) = env("CRYSTALOS_JEZYK").and_then(|j| pages::LOCALES.iter().find(|l| l.1.starts_with(&j)).filter(|_| !j.is_empty())) {
+        cfg.locale = locale.1.into();
+    }
+    i18n::set(&cfg.locale);
+    let win = adw::ApplicationWindow::builder().application(app).default_width(1280).default_height(800).width_request(360).height_request(300).build();
+    let ui = assemble(win.clone(), live, cfg, start_theme);
+    let start = demo.unwrap_or(0).min(PAGES.len() - 1);
+    show(&ui, start);
+    if env("CRYSTALOS_SUB").is_some() {
+        disk_step(&ui, true);
+    }
+    win.fullscreen();
+    win.present();
+    if start == 8 {
+        pages::install(&ui);
+    }
+    if env("CRYSTALOS_GRY").is_some() {
+        crate::gry::open(&ui);
+    }
+}
+
+/// Zmiana języka: całe wnętrze okna budowane od nowa, ustawienia zostają.
+pub fn retranslate(ui: &Ui, reply: &'static str) {
+    i18n::set(&ui.cfg.borrow().locale);
+    let (win, live, cfg, theme) = (ui.win.clone(), ui.live, ui.cfg.borrow().clone(), ui.theme.get());
+    // Poza obsługą kliknięcia, które należy do usuwanego kafla.
+    gtk::glib::idle_add_local_once(move || {
+        let ui = assemble(win, live, cfg, theme);
+        show(&ui, 0);
+        say(&ui, Mood::Happy, reply);
+    });
+}
+
+fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_theme: Theme) -> Rc<Ui> {
+    let catalog = Catalog::builtin();
     let stage = gtk::Overlay::new();
-    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&stage).default_width(1280).default_height(800).width_request(360).height_request(300).build();
+    win.set_title(Some(tr("Instalator CrystalOS")));
+    win.set_content(Some(&stage));
     let ui = Rc::new(Ui {
         live,
         catalog,
@@ -298,11 +336,11 @@ pub fn build(app: &adw::Application, live: bool) {
         title: label("", "c-page-title"),
         subtitle: label("", "c-subtitle"),
         steps: (0..PAGES.len()).map(step_row).collect(),
-        dots: PAGES.iter().map(|p| gtk::Box::builder().css_classes(["c-dot"]).valign(gtk::Align::Center).tooltip_text(p.2).build()).collect(),
+        dots: PAGES.iter().map(|p| gtk::Box::builder().css_classes(["c-dot"]).valign(gtk::Align::Center).tooltip_text(tr(p.2)).build()).collect(),
         zywy: Zywy::new(),
         bubble: gtk::Label::builder().wrap(true).max_width_chars(28).justify(gtk::Justification::Center).css_classes(["c-bubble"]).build(),
-        back: gtk::Button::builder().label("Wstecz").css_classes(["c-button"]).build(),
-        next: gtk::Button::builder().label("Dalej").css_classes(["c-button", "go"]).build(),
+        back: gtk::Button::builder().label(tr("Wstecz")).css_classes(["c-button"]).build(),
+        next: gtk::Button::builder().label(tr("Dalej")).css_classes(["c-button", "go"]).build(),
         themes: gtk::MenuButton::builder().icon_name("color-select-symbolic").css_classes(["c-drop", "c-themes"]).valign(gtk::Align::Center).direction(gtk::ArrowType::Up).build(),
         tail: tail(),
         delta: gtk::Label::builder().css_classes(["c-delta"]).valign(gtk::Align::Center).visible(false).build(),
@@ -310,21 +348,21 @@ pub fn build(app: &adw::Application, live: bool) {
         counting: RefCell::default(),
         disk_name: RefCell::default(),
         danger: label("", "c-danger"),
-        games: gtk::Button::builder().label("Zagraj, żeby umilić czekanie").css_classes(["c-button"]).halign(gtk::Align::Start).build(),
+        games: gtk::Button::builder().label(tr("Zagraj, żeby umilić czekanie")).css_classes(["c-button"]).halign(gtk::Align::Start).build(),
         page: Cell::new(0),
         step_label: label("", "c-title"),
         bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).show_text(true).build(),
         side_step: gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["c-side-step"]).build(),
         side_bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).visible(false).build(),
-        eta: label("zależy od łącza", "c-eta"),
+        eta: label(tr("zależy od łącza"), "c-eta"),
         tip_title: label("", "c-tip-title"),
         tip_body: label("", "c-tip-body"),
         phases: RefCell::default(),
         position: Cell::new(0.0),
         frame: RefCell::default(),
-        password2: crate::widgets::entry("", "Wpisz jeszcze raz"),
+        password2: crate::widgets::entry("", tr("Wpisz jeszcze raz")),
         advanced: Cell::new(false),
-        confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["c-confirm"]).build(),
+        confirm: gtk::CheckButton::builder().label(tr("Rozumiem, że dane na wybranych partycjach zostaną skasowane")).css_classes(["c-confirm"]).build(),
         summary: crate::widgets::column(10),
         disk_size_mb: Cell::new(0),
         disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
@@ -358,7 +396,7 @@ pub fn build(app: &adw::Application, live: bool) {
             u.pokes.set(0);
             crate::gry::open(&u);
         } else {
-            say(&u, Mood::Happy, "Hihi! To łaskocze!");
+            say(&u, Mood::Happy, tr("Hihi! To łaskocze!"));
         }
     });
     ui.zywy.add_controller(click);
@@ -384,7 +422,7 @@ pub fn build(app: &adw::Application, live: bool) {
             })),
         ));
     }
-    win.add_controller(keys);
+    stage.add_controller(keys);
 
     let u = ui.clone();
     ui.back.connect_clicked(move |_| {
@@ -402,21 +440,9 @@ pub fn build(app: &adw::Application, live: bool) {
     let motion = gtk::EventControllerMotion::new();
     let u = ui.clone();
     motion.connect_motion(move |_, _, _| u.zywy.wake());
-    win.add_controller(motion);
+    stage.add_controller(motion);
     refresh_size(&ui);
-    let start = demo.unwrap_or(0).min(PAGES.len() - 1);
-    show(&ui, start);
-    if env("CRYSTALOS_SUB").is_some() {
-        disk_step(&ui, true);
-    }
-    win.fullscreen();
-    win.present();
-    if start == 8 {
-        pages::install(&ui);
-    }
-    if env("CRYSTALOS_GRY").is_some() {
-        crate::gry::open(&ui);
-    }
+    ui
 }
 
 pub fn show(ui: &Rc<Ui>, page: usize) {
@@ -424,8 +450,8 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     set_error(ui, "");
     ui.stack.set_visible_child_name(&page.to_string());
     let (title, subtitle, ..) = PAGES[page];
-    ui.title.set_label(title);
-    ui.subtitle.set_label(subtitle);
+    ui.title.set_label(tr(title));
+    ui.subtitle.set_label(tr(subtitle));
     for (i, (step, dot)) in ui.steps.iter().zip(&ui.dots).enumerate() {
         for w in [step, dot] {
             for class in ["done", "current", "later"] {
@@ -441,13 +467,13 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     ui.position.set(page as f64);
     mark_phases(ui);
     relabel(ui);
-    ui.hint.set_label(HINTS[page]);
+    ui.hint.set_label(tr(HINTS[page]));
     // Na gęstych ekranach rada zabierałaby miejsce treści.
     let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("where");
     ui.hint_box.set_visible(page == 0 || (page == 5 && !place));
     refresh_next(ui);
     let (mood, text) = MOODS[page];
-    say(ui, mood, text);
+    say(ui, mood, tr(text));
     if page == 5 {
         // Z dalszych stron wraca się od razu do wyboru dysku.
         disk_step(ui, before > 5);
@@ -474,7 +500,7 @@ pub fn refresh_next(ui: &Ui) {
     let blocked = ui.page.get() == 3 && !crate::desktop::PUBLISHED.contains(&ui.cfg.borrow().desktop.as_str());
     ui.next.set_sensitive(!blocked);
     if ui.page.get() == 3 {
-        set_error(ui, if blocked { NOT_PUBLISHED } else { "" });
+        set_error(ui, if blocked { tr(NOT_PUBLISHED) } else { "" });
     }
 }
 
@@ -484,12 +510,12 @@ const NOT_PUBLISHED: &str = "Obraz tego pulpitu nie jest jeszcze publikowany. Wy
 pub fn relabel(ui: &Ui) {
     let page = ui.page.get();
     let retro = matches!(ui.theme.get(), Theme::Win9x | Theme::Xp);
-    ui.back.set_label(if retro { "< Wstecz" } else { "Wstecz" });
+    ui.back.set_label(if retro { tr("< Wstecz") } else { tr("Wstecz") });
     ui.next.set_label(match (page == 7, retro) {
-        (true, false) => "Zainstaluj",
-        (true, true) => "Zainstaluj >",
-        (false, false) => "Dalej",
-        (false, true) => "Dalej >",
+        (true, false) => tr("Zainstaluj"),
+        (true, true) => tr("Zainstaluj >"),
+        (false, false) => tr("Dalej"),
+        (false, true) => tr("Dalej >"),
     });
     if let Some((dialog, titlebar)) = ui.frame.borrow().as_ref() {
         titlebar.set_visible(page != 8);
@@ -516,28 +542,28 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     use crystalos_core::config as c;
     let cfg = ui.cfg.borrow();
     match page {
-        1 if ui.live && !system::online() => Err("Brak internetu. Połącz się z siecią, aby pobrać system.".into()),
+        1 if ui.live && !system::online() => Err(tr("Brak internetu. Połącz się z siecią, aby pobrać system.").into()),
         2 => {
             c::validate_username(&cfg.user.name)?;
             c::validate_password(&cfg.user.password)?;
             if ui.password2.text() != cfg.user.password.as_str() {
-                return Err("Hasła nie są takie same.".into());
+                return Err(tr("Hasła nie są takie same.").into());
             }
             c::validate_hostname(&cfg.hostname)
         }
-        3 if !crate::desktop::PUBLISHED.contains(&cfg.desktop.as_str()) => Err(NOT_PUBLISHED.into()),
+        3 if !crate::desktop::PUBLISHED.contains(&cfg.desktop.as_str()) => Err(tr(NOT_PUBLISHED).into()),
         5 => {
             cfg.validate(&ui.catalog).map_err(|e| {
-                if e.starts_with("Niepoprawne urządzenie") { "Wybierz dysk lub wszystkie wymagane partycje.".into() } else { e }
+                if e.starts_with("Niepoprawne urządzenie") { tr("Wybierz dysk lub wszystkie wymagane partycje.").into() } else { e }
             })?;
             let need = estimate(&ui.catalog, &cfg).required_disk_mb(cfg.disk.swap_gb());
             let have = ui.disk_size_mb.get();
             if have < need {
-                return Err(format!("Za mało miejsca: potrzeba około {}, wybrane ma {}.", human(need), human(have)));
+                return Err(trf("Za mało miejsca: potrzeba około {need}, wybrane ma {have}.", &[("need", &size(need)), ("have", &size(have))]));
             }
             Ok(())
         }
-        7 if !ui.confirm.is_active() => Err("Zaznacz potwierdzenie pod podsumowaniem.".into()),
+        7 if !ui.confirm.is_active() => Err(tr("Zaznacz potwierdzenie pod podsumowaniem.").into()),
         7 => cfg.validate(&ui.catalog),
         _ => Ok(()),
     }
@@ -549,9 +575,9 @@ pub fn disk_step(ui: &Ui, place: bool) {
     set_error(ui, "");
     ui.hint_box.set_visible(!place);
     ui.subtitle.set_label(match (place, ui.advanced.get()) {
-        (false, _) => "Jak chcesz zainstalować CrystalOS?",
-        (true, false) => "Na którym dysku zainstalować?",
-        (true, true) => "Przygotuj partycje i wskaż, do czego służą.",
+        (false, _) => tr("Jak chcesz zainstalować CrystalOS?"),
+        (true, false) => tr("Na którym dysku zainstalować?"),
+        (true, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
     });
 }
 
@@ -562,8 +588,8 @@ fn advance(ui: &Rc<Ui>) {
         return;
     }
     if let Err(e) = check_page(ui, page) {
-        set_error(ui, &e);
-        say(ui, Mood::Error, "Ojej, coś tu nie gra.");
+        set_error(ui, &message(&e));
+        say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
         return;
     }
     show(ui, page + 1);

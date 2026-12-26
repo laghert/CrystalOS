@@ -13,8 +13,8 @@ const TIPS: [(&str, &str); 5] = [
 
 fn show_tip(ui: &Ui, n: usize) {
     let (title, body) = TIPS[n % TIPS.len()];
-    ui.tip_title.set_label(title);
-    ui.tip_body.set_label(body);
+    ui.tip_title.set_label(tr(title));
+    ui.tip_body.set_label(tr(body));
 }
 
 /// Postęp w obu paskach, szacowany czas i etap na liście motywów retro.
@@ -28,11 +28,11 @@ fn progress(ui: &Ui, step: &str, fraction: f64, started: std::time::Instant) {
     let elapsed = started.elapsed().as_secs_f64();
     // Na samym początku nie ma z czego liczyć, więc nie zgadujemy.
     ui.eta.set_label(&if fraction >= 1.0 {
-        "gotowe".to_string()
+        tr("gotowe").to_string()
     } else if fraction < 0.05 || elapsed < 20.0 {
-        "jeszcze liczę…".to_string()
+        tr("jeszcze liczę…").to_string()
     } else {
-        format!("około {} min", (elapsed * (1.0 - fraction) / fraction / 60.0).ceil())
+        trf("około {min} min", &[("min", &(elapsed * (1.0 - fraction) / fraction / 60.0).ceil().to_string())])
     });
     ui.position.set(8.0 + fraction.min(0.999));
     crate::ui::mark_phases(ui);
@@ -47,7 +47,7 @@ pub fn install(ui: &Rc<Ui>) {
     holder.set_spacing(12);
     let log = gtk::TextView::builder().editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).css_classes(["c-log"]).build();
     let scroll = gtk::ScrolledWindow::builder().child(&log).min_content_height(130).vexpand(true).build();
-    let details = gtk::Expander::builder().label("Szczegóły").child(&scroll).build();
+    let details = gtk::Expander::builder().label(tr("Szczegóły")).child(&scroll).build();
     let buttons = row(12);
     let tips = column(6);
     tips.add_css_class("c-tips");
@@ -65,7 +65,7 @@ pub fn install(ui: &Rc<Ui>) {
     buttons.append(&ui.games);
     holder.append(&details);
     let started = std::time::Instant::now();
-    progress(ui, "Rozpoczynanie…", 0.0, started);
+    progress(ui, tr("Rozpoczynanie…"), 0.0, started);
     show_tip(ui, 0);
     let running = Rc::new(Cell::new(true));
     let (u, going, mut n) = (ui.clone(), running.clone(), 0);
@@ -104,20 +104,20 @@ pub fn install(ui: &Rc<Ui>) {
                     match v["type"].as_str() {
                         Some("step") => {
                             let fraction = v["fraction"].as_f64().unwrap_or(0.0);
-                            progress(&ui, v["title"].as_str().unwrap_or(""), fraction, started);
+                            progress(&ui, &message(v["title"].as_str().unwrap_or("")), fraction, started);
                             // Pobieranie, potem cierpliwe czekanie, potem budowanie wieży.
                             let next = if fraction < 0.35 { 0 } else if fraction < 0.62 { 1 } else { 2 };
                             if next != stage {
                                 stage = next;
                                 if next == 1 {
-                                    say(&ui, Mood::Wait, "Prosimy o cierpliwość. Poczekam z Tobą.");
+                                    say(&ui, Mood::Wait, tr("Prosimy o cierpliwość. Poczekam z Tobą."));
                                 } else {
-                                    say(&ui, Mood::Tower, "Układam system, klocek po klocku.");
+                                    say(&ui, Mood::Tower, tr("Układam system, klocek po klocku."));
                                 }
                             }
                         }
                         Some("log") => write(v["line"].as_str().unwrap_or("")),
-                        Some("error") => failed = v["message"].as_str().map(str::to_string),
+                        Some("error") => failed = v["message"].as_str().map(message),
                         Some("done") => {}
                         _ => write(&line),
                     }
@@ -125,11 +125,11 @@ pub fn install(ui: &Rc<Ui>) {
                 Event::Exit(ok) => {
                     running.set(false);
                     if ok {
-                        say(&ui, Mood::Happy, "Gotowe! Udało się.");
-                        progress(&ui, if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." }, 1.0, started);
+                        say(&ui, Mood::Happy, tr("Gotowe! Udało się."));
+                        progress(&ui, if ui.live { tr("Gotowe! Wyjmij pendrive i uruchom ponownie.") } else { tr("Tryb na sucho zakończony: nic nie zostało zmienione.") }, 1.0, started);
                         ui.position.set(9.5);
                         crate::ui::mark_phases(&ui);
-                        let b = gtk::Button::builder().label(if ui.live { "Uruchom ponownie" } else { "Zamknij" }).css_classes(["c-button", "go"]).build();
+                        let b = gtk::Button::builder().label(if ui.live { tr("Uruchom ponownie") } else { tr("Zamknij") }).css_classes(["c-button", "go"]).build();
                         let ui = ui.clone();
                         b.connect_clicked(move |_| {
                             if ui.live {
@@ -140,14 +140,14 @@ pub fn install(ui: &Rc<Ui>) {
                         });
                         buttons.append(&b);
                     } else {
-                        say(&ui, Mood::Error, "Coś poszło nie tak. Zajrzyj w szczegóły.");
-                        let message = failed.take().unwrap_or_else(|| "Nie udało się uruchomić instalatora.".into());
-                        progress(&ui, &format!("Instalacja przerwana: {message}"), 0.0, started);
-                        ui.eta.set_label("przerwano");
+                        say(&ui, Mood::Error, tr("Coś poszło nie tak. Zajrzyj w szczegóły."));
+                        let message = failed.take().unwrap_or_else(|| tr("Nie udało się uruchomić instalatora.").into());
+                        progress(&ui, &trf("Instalacja przerwana: {message}", &[("message", &message)]), 0.0, started);
+                        ui.eta.set_label(tr("przerwano"));
                         write(&message);
                         details.set_expanded(true);
                         set_error(&ui, &message);
-                        let b = gtk::Button::builder().label("Wróć do podsumowania").css_classes(["c-button"]).build();
+                        let b = gtk::Button::builder().label(tr("Wróć do podsumowania")).css_classes(["c-button"]).build();
                         let ui = ui.clone();
                         b.connect_clicked(move |_| show(&ui, 7));
                         buttons.append(&b);

@@ -1,6 +1,7 @@
 //! Ekran „Pulpit”: lista środowisk i duży podgląd, jak każde wygląda.
 //! CrystalDE to prawdziwy zrzut; pozostałe to rysunki ich domyślnego układu.
 
+use crate::i18n::{tr, trf};
 use crate::ui::{Ui, refresh_size, say};
 use crate::widgets::{choice, column, label, row};
 use crate::zywy::Mood;
@@ -15,10 +16,10 @@ pub const PUBLISHED: [&str; 1] = ["crystalde"];
 
 fn info(id: &str) -> (&'static str, [&'static str; 3]) {
     match id {
-        "crystalde" => ("teal", ["Pasek z dynamiczną wyspą i dock", "Jedna wyszukiwarka do wszystkiego", "Szklany wygląd, kolorowe przyciski okien"]),
-        "gnome" => ("green", ["Przegląd okien z „Aktywności”", "Duże, spokojne okna", "Mało ustawień, mało rozpraszaczy"]),
-        "kde" => ("blue", ["Pasek z menu na dole", "Prawie wszystko da się przestawić", "Znajomy po przesiadce z Windowsa"]),
-        _ => ("orange", ["Klasyczne menu u góry", "Małe zużycie pamięci", "Dobry na starsze komputery"]),
+        "crystalde" => ("teal", [tr("Pasek z dynamiczną wyspą i dock"), tr("Jedna wyszukiwarka do wszystkiego"), tr("Szklany wygląd, kolorowe przyciski okien")]),
+        "gnome" => ("green", [tr("Przegląd okien z „Aktywności”"), tr("Duże, spokojne okna"), tr("Mało ustawień, mało rozpraszaczy")]),
+        "kde" => ("blue", [tr("Pasek z menu na dole"), tr("Prawie wszystko da się przestawić"), tr("Znajomy po przesiadce z Windowsa")]),
+        _ => ("orange", [tr("Klasyczne menu u góry"), tr("Małe zużycie pamięci"), tr("Dobry na starsze komputery")]),
     }
 }
 
@@ -38,17 +39,17 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
             let frame = gtk::Box::builder().css_classes(["c-preview"]).overflow(gtk::Overflow::Hidden).build();
             frame.append(&picture(&d.id));
             view.append(&frame);
-            view.append(&label("Schematyczny podgląd", "c-note"));
+            view.append(&label(tr("Schematyczny podgląd"), "c-note"));
             for point in points {
-                view.append(&label(&format!("•  {point}"), "c-subtitle"));
+                view.append(&label(&format!("•  {}", tr(point)), "c-subtitle"));
             }
         }
         if !ready {
-            view.append(&label("Wkrótce: obraz tego pulpitu nie jest jeszcze publikowany.", "c-badge-warn"));
+            view.append(&label(tr("Wkrótce: obraz tego pulpitu nie jest jeszcze publikowany."), "c-badge-warn"));
         }
         previews.add_named(&view, Some(&d.id));
 
-        let note = if ready { d.summary.clone() } else { "Wkrótce".to_string() };
+        let note = if ready { tr(&d.summary).to_string() } else { tr("Wkrótce").to_string() };
         let (u, id, name, stack) = (ui.clone(), d.id.clone(), d.name.clone(), previews.clone());
         let tile = choice("video-display-symbolic", colour, &d.name, &note, first.is_none(), first.as_ref(), move |on| {
             if !on {
@@ -59,9 +60,9 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
             refresh_size(&u);
             crate::ui::refresh_next(&u);
             if PUBLISHED.contains(&id.as_str()) {
-                say(&u, Mood::Happy, &format!("{name}? Dobry wybór!"));
+                say(&u, Mood::Happy, &trf("{name}? Dobry wybór!", &[("name", &name)]));
             } else {
-                say(&u, Mood::Think, &format!("{name} jeszcze dojrzewa."));
+                say(&u, Mood::Think, &trf("{name} jeszcze dojrzewa.", &[("name", &name)]));
             }
         });
         first.get_or_insert_with(|| tile.clone());
@@ -98,28 +99,28 @@ fn shot(bytes: &'static [u8]) -> gtk::Picture {
 /// Duży podgląd, podpis i miniatury. Zmienia się sam, dopóki ktoś nie kliknie miniatury.
 fn gallery() -> gtk::Box {
     let big = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(300).build();
-    let title = label(SHOTS[0].1, "c-title");
-    let note = label(SHOTS[0].2, "c-note");
+    let title = label(tr(SHOTS[0].1), "c-title");
+    let note = label(tr(SHOTS[0].2), "c-note");
     let thumbs = gtk::Box::builder().spacing(6).homogeneous(true).build();
     let mut buttons: Vec<gtk::ToggleButton> = Vec::new();
     let manual = Rc::new(std::cell::Cell::new(false));
     for (i, (bytes, name, about)) in SHOTS.iter().enumerate() {
         let picture = shot(bytes);
         picture.set_size_request(430, 269);
-        picture.update_property(&[gtk::accessible::Property::Label(&format!("Zrzut: {name}"))]);
+        picture.update_property(&[gtk::accessible::Property::Label(&trf("Zrzut: {name}", &[("name", tr(name))]))]);
         big.add_named(&picture, Some(&i.to_string()));
         let small = shot(bytes);
         small.set_size_request(-1, 40);
         let button = gtk::ToggleButton::builder().child(&small).css_classes(["c-thumb"]).overflow(gtk::Overflow::Hidden).build();
-        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        button.update_property(&[gtk::accessible::Property::Label(tr(name))]);
         button.set_group(buttons.first());
         button.set_active(i == 0);
         let (big, title, note) = (big.clone(), title.clone(), note.clone());
         button.connect_toggled(move |b| {
             if b.is_active() {
                 big.set_visible_child_name(&i.to_string());
-                title.set_label(name);
-                note.set_label(about);
+                title.set_label(tr(name));
+                note.set_label(tr(about));
             }
         });
         let click = gtk::GestureClick::new();
@@ -170,7 +171,7 @@ fn picture(id: &str) -> gtk::Widget {
     });
     area.set_size_request(430, 269);
     area.set_hexpand(true);
-    area.update_property(&[gtk::accessible::Property::Label("Podgląd pulpitu")]);
+    area.update_property(&[gtk::accessible::Property::Label(tr("Podgląd pulpitu"))]);
     area.upcast()
 }
 
@@ -221,12 +222,12 @@ fn gnome(cr: &cairo::Context) {
     sky(cr, (0.18, 0.24, 0.45), (0.42, 0.22, 0.48));
     round(cr, 0.0, 0.0, 800.0, 30.0, 0.0, (0.05, 0.05, 0.06));
     round(cr, 14.0, 11.0, 40.0, 9.0, 4.5, (0.9, 0.9, 0.92));
-    words(cr, 366.0, 20.0, 14.0, "Pon 12:00", (0.95, 0.95, 0.96));
+    words(cr, 366.0, 20.0, 14.0, tr("Pon 12:00"), (0.95, 0.95, 0.96));
     for x in [736.0, 756.0, 776.0] {
         dot(cr, x, 15.0, 5.0, (0.9, 0.9, 0.92));
     }
     round(cr, 300.0, 46.0, 200.0, 28.0, 14.0, (0.45, 0.40, 0.58));
-    words(cr, 330.0, 65.0, 13.0, "Szukaj…", (0.85, 0.83, 0.9));
+    words(cr, 330.0, 65.0, 13.0, tr("Szukaj…"), (0.85, 0.83, 0.9));
     for (x, y, w, h) in [(90.0, 110.0, 330.0, 240.0), (450.0, 140.0, 270.0, 210.0)] {
         round(cr, x, y, w, h, 14.0, (0.97, 0.97, 0.98));
         round(cr, x, y, w, 38.0, 14.0, (0.91, 0.91, 0.93));
@@ -283,16 +284,16 @@ fn xfce(cr: &cairo::Context) {
     sky(cr, (0.10, 0.45, 0.55), (0.06, 0.20, 0.33));
     round(cr, 0.0, 0.0, 800.0, 30.0, 0.0, (0.86, 0.86, 0.85));
     dot(cr, 18.0, 15.0, 8.0, (0.16, 0.55, 0.80));
-    words(cr, 32.0, 20.0, 14.0, "Programy", (0.15, 0.15, 0.15));
+    words(cr, 32.0, 20.0, 14.0, tr("Programy"), (0.15, 0.15, 0.15));
     words(cr, 744.0, 20.0, 14.0, "12:00", (0.15, 0.15, 0.15));
     // Rozwinięte menu to znak rozpoznawczy układu.
     round(cr, 6.0, 30.0, 210.0, 250.0, 4.0, (0.95, 0.95, 0.94));
-    for (i, name) in ["Uruchom…", "Terminal", "Pliki", "Przeglądarka", "Biuro", "Multimedia", "Ustawienia", "Wyloguj"].iter().enumerate() {
+    for (i, name) in [tr("Uruchom…"), "Terminal", tr("Pliki"), tr("Przeglądarka"), tr("Biuro"), tr("Multimedia"), tr("Ustawienia"), tr("Wyloguj")].iter().enumerate() {
         let y = 44.0 + i as f64 * 29.0;
         round(cr, 16.0, y, 16.0, 16.0, 4.0, APPS[i % 6]);
         words(cr, 42.0, y + 13.0, 13.0, name, (0.15, 0.15, 0.15));
     }
-    for (i, name) in ["Kosz", "Dom", "Pliki"].iter().enumerate() {
+    for (i, name) in [tr("Kosz"), tr("Dom"), tr("Pliki")].iter().enumerate() {
         let y = 56.0 + i as f64 * 78.0;
         round(cr, 724.0, y, 40.0, 40.0, 8.0, APPS[(i + 1) % 6]);
         words(cr, 728.0, y + 58.0, 13.0, name, (1.0, 1.0, 1.0));

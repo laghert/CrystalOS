@@ -26,9 +26,9 @@ const STRENGTH: [&str; 6] = ["", "Bardzo słabe", "Słabe", "Może być", "Mocne
 /// Aksel przy haśle: nie patrzy, a przy odsłoniętym zerka jednym okiem.
 pub(super) fn peek(ui: &Ui, shown: bool) {
     if shown {
-        say(ui, Mood::Peek, "No dobra, zerknę jednym okiem…");
+        say(ui, Mood::Peek, tr("No dobra, zerknę jednym okiem…"));
     } else {
-        say(ui, Mood::Cover, "Nie patrzę!");
+        say(ui, Mood::Cover, tr("Nie patrzę!"));
     }
 }
 
@@ -37,25 +37,25 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let body = column(10);
     body.add_css_class("c-account");
 
-    let full = entry(&user.full_name, "np. Ola Nowak");
+    let full = entry(&user.full_name, tr("np. Ola Nowak"));
     let login = entry(&user.name, "ola");
     let host = entry("crystal", "crystal");
-    body.append(&field("Jak masz na imię?", "avatar-default-symbolic", "indigo", &full));
+    body.append(&field(tr("Jak masz na imię?"), "avatar-default-symbolic", "indigo", &full));
     body.append(&grid(2, [
-        field("Nazwa do logowania", "system-users-symbolic", "blue", &login).upcast(),
-        field("Nazwa komputera", "computer-symbolic", "slate", &host).upcast(),
+        field(tr("Nazwa do logowania"), "system-users-symbolic", "blue", &login).upcast(),
+        field(tr("Nazwa komputera"), "computer-symbolic", "slate", &host).upcast(),
     ]));
 
     let u = ui.clone();
-    let password = secret("Wymyśl hasło", move |shown| peek(&u, shown));
+    let password = secret(tr("Wymyśl hasło"), move |shown| peek(&u, shown));
     password.set_text(&user.password);
     let again = ui.password2.clone();
     again.set_text(&user.password);
     again.set_visibility(false);
     again.set_input_purpose(gtk::InputPurpose::Password);
     body.append(&grid(2, [
-        field("Hasło", "system-lock-screen-symbolic", "purple", &password).upcast(),
-        field("Powtórz hasło", "object-select-symbolic", "green", &again).upcast(),
+        field(tr("Hasło"), "system-lock-screen-symbolic", "purple", &password).upcast(),
+        field(tr("Powtórz hasło"), "object-select-symbolic", "green", &again).upcast(),
     ]));
 
     // Pięć części paska i jedno zdanie, co z hasłem.
@@ -69,9 +69,9 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&meter);
 
     // Co poprawia hasło: ptaszki zapalają się w trakcie pisania.
-    let needs: Vec<gtk::Label> = ["8 znaków", "wielka litera", "cyfra", "znak specjalny"]
+    let needs: Vec<gtk::Label> = [tr("8 znaków"), tr("wielka litera"), tr("cyfra"), tr("znak specjalny")]
         .iter()
-        .map(|t| gtk::Label::builder().label(format!("○  {t}")).hexpand(true).css_classes(["c-need"]).build())
+        .map(|t| gtk::Label::builder().label(format!("○  {}", tr(t))).hexpand(true).css_classes(["c-need"]).build())
         .collect();
     let checks = row(8);
     for need in &needs {
@@ -80,11 +80,11 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&checks);
 
     let (u1, u2) = (ui.clone(), ui.clone());
-    let admin = choice("security-high-symbolic", "orange", "Administrator", "Może zmieniać system", user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v);
-    let autologin = choice("system-shutdown-symbolic", "pink", "Bez logowania", "Start prosto na pulpit", user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v);
+    let admin = choice("security-high-symbolic", "orange", tr("Administrator"), tr("Może zmieniać system"), user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v);
+    let autologin = choice("system-shutdown-symbolic", "pink", tr("Bez logowania"), tr("Start prosto na pulpit"), user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v);
     // Po włączeniu opis mówi, z czym to się wiąże.
     if let Some(note) = autologin.child().and_downcast::<gtk::Box>().and_then(|b| b.observe_children().item(2)).and_downcast::<gtk::Box>().and_then(|t| t.last_child()).and_downcast::<gtk::Label>() {
-        autologin.connect_toggled(move |b| note.set_label(if b.is_active() { "Każdy przy komputerze zobaczy Twoje pliki" } else { "Start prosto na pulpit" }));
+        autologin.connect_toggled(move |b| note.set_label(if b.is_active() { tr("Każdy przy komputerze zobaczy Twoje pliki") } else { tr("Start prosto na pulpit") }));
     }
     admin.set_vexpand(false);
     autologin.set_vexpand(false);
@@ -103,7 +103,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let shown = gtk::Label::builder().xalign(0.0).css_classes(["c-greeter-name"]).build();
     let names = column(0);
     names.append(&shown);
-    names.append(&label("Tak przywita Cię ekran logowania", "c-greeter-note"));
+    names.append(&label(tr("Tak przywita Cię ekran logowania"), "c-greeter-note"));
     who.append(&initial);
     who.append(&names);
     let greeter = gtk::Overlay::builder().child(&back).overflow(gtk::Overflow::Hidden).css_classes(["c-preview", "c-login"]).vexpand(true).build();
@@ -130,11 +130,11 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
         let (words, class) = if first.is_empty() {
             (String::new(), "")
         } else if second.is_empty() {
-            (STRENGTH[score].to_string(), "")
+            (tr(STRENGTH[score]).to_string(), "")
         } else if first == second {
-            (format!("{} • ✓ pasują", STRENGTH[score]), "ok")
+            (trf("{strength} • ✓ pasują", &[("strength", tr(STRENGTH[score]))]), "ok")
         } else {
-            ("Hasła się różnią".to_string(), "bad")
+            (tr("Hasła się różnią").to_string(), "bad")
         };
         verdict.set_label(&words);
         verdict.set_css_classes(&["c-verdict", class]);
@@ -144,8 +144,8 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
             first.chars().any(char::is_numeric),
             first.chars().any(|c| !c.is_alphanumeric()),
         ];
-        for ((need, ok), text) in needs.iter().zip(met).zip(["8 znaków", "wielka litera", "cyfra", "znak specjalny"]) {
-            need.set_label(&format!("{}  {text}", if ok { "✓" } else { "○" }));
+        for ((need, ok), text) in needs.iter().zip(met).zip([tr("8 znaków"), tr("wielka litera"), tr("cyfra"), tr("znak specjalny")]) {
+            need.set_label(&format!("{}  {}", if ok { "✓" } else { "○" }, tr(text)));
             need.set_css_classes(if ok { &["c-need", "ok"] } else { &["c-need"] });
         }
         u.cfg.borrow_mut().user.password = first.into();
@@ -155,7 +155,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let card = move |u: &Ui| {
         let cfg = u.cfg.borrow();
         u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
-        let name = if cfg.user.full_name.trim().is_empty() { "Twoje imię" } else { cfg.user.full_name.trim() };
+        let name = if cfg.user.full_name.trim().is_empty() { tr("Twoje imię") } else { cfg.user.full_name.trim() };
         shown.set_label(name);
         initial.set_label(&name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default());
     };
@@ -186,7 +186,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
         let u = ui.clone();
         focus.connect_enter(move |_| {
             if u.page.get() == 2 {
-                say(&u, Mood::Card, "Jak masz na imię?");
+                say(&u, Mood::Card, tr("Jak masz na imię?"));
             }
         });
         field.add_controller(focus);
@@ -200,10 +200,10 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
             }
             // Ocena przychodzi w trakcie pisania, ale Aksel nadal nie patrzy.
             match strength(&p.text()) {
-                0 => say(&u, Mood::Cover, "Nie patrzę!"),
-                1..=2 => say(&u, Mood::Weak, "Trochę słabe. Dłuższe będzie lepsze."),
-                3 => say(&u, Mood::Cover, "Może być. Cyfra albo znak pomoże."),
-                _ => say(&u, Mood::Strong, "Mocne jak kryształ!"),
+                0 => say(&u, Mood::Cover, tr("Nie patrzę!")),
+                1..=2 => say(&u, Mood::Weak, tr("Trochę słabe. Dłuższe będzie lepsze.")),
+                3 => say(&u, Mood::Cover, tr("Może być. Cyfra albo znak pomoże.")),
+                _ => say(&u, Mood::Strong, tr("Mocne jak kryształ!")),
             }
         });
         let focus = gtk::EventControllerFocus::new();

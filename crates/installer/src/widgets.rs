@@ -1,5 +1,6 @@
 //! Klocki, z których są zbudowane ekrany. Wygląd nadają im arkusze motywów (klasy `c-*`).
 
+use crate::i18n::tr;
 use gtk::prelude::*;
 
 pub fn label(text: &str, class: &str) -> gtk::Label {
@@ -56,7 +57,7 @@ pub fn secret(placeholder: &str, seen: impl Fn(bool) + 'static) -> gtk::Entry {
     e.set_visibility(false);
     e.set_input_purpose(gtk::InputPurpose::Password);
     e.set_secondary_icon_name(Some("view-reveal-symbolic"));
-    e.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, Some("Pokaż albo ukryj hasło"));
+    e.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, Some(tr("Pokaż albo ukryj hasło")));
     e.connect_icon_release(move |e, _| {
         let show = !gtk::prelude::EntryExt::is_visible(e);
         gtk::prelude::EntryExt::set_visibility(e, show);

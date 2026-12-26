@@ -5,18 +5,18 @@ use super::*;
 /// Jedno zdanie o programie.
 fn about(id: &str) -> &'static str {
     match id {
-        "firefox" => "Otwarta przeglądarka od Mozilli",
-        "brave" => "Przeglądarka z blokadą reklam",
-        "chrome" => "Przeglądarka od Google",
-        "spotify" => "Muzyka i podcasty",
-        "vlc" => "Odtwarza prawie każdy plik",
-        "discord" => "Czat głosowy dla graczy i nie tylko",
-        "telegram" => "Szybki komunikator",
-        "libreoffice" => "Dokumenty, arkusze i prezentacje",
-        "gimp" => "Obróbka zdjęć",
-        "obs" => "Nagrywanie ekranu i streaming",
-        "vscode" => "Edytor kodu",
-        "steam" => "Sklep i biblioteka gier",
+        "firefox" => tr("Otwarta przeglądarka od Mozilli"),
+        "brave" => tr("Przeglądarka z blokadą reklam"),
+        "chrome" => tr("Przeglądarka od Google"),
+        "spotify" => tr("Muzyka i podcasty"),
+        "vlc" => tr("Odtwarza prawie każdy plik"),
+        "discord" => tr("Czat głosowy dla graczy i nie tylko"),
+        "telegram" => tr("Szybki komunikator"),
+        "libreoffice" => tr("Dokumenty, arkusze i prezentacje"),
+        "gimp" => tr("Obróbka zdjęć"),
+        "obs" => tr("Nagrywanie ekranu i streaming"),
+        "vscode" => tr("Edytor kodu"),
+        "steam" => tr("Sklep i biblioteka gier"),
         _ => "",
     }
 }
@@ -51,9 +51,9 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
             let chosen: Vec<_> = ui.catalog.app.iter().filter(|a| cfg.apps.contains(&a.id)).collect();
             let download: u64 = chosen.iter().map(|a| a.download).sum();
             count.set_label(&if chosen.is_empty() {
-                "Nic nie wybrano. Zawsze możesz doinstalować w LStore.".to_string()
+                tr("Nic nie wybrano. Zawsze możesz doinstalować w LStore.").to_string()
             } else {
-                format!("Wybrane: {}  •  {} do pobrania", chosen.len(), human(download))
+                trf("Wybrane: {count}  •  {size} do pobrania", &[("count", &chosen.len().to_string()), ("size", &size(download))])
             });
         })
     };
@@ -67,9 +67,9 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
     let mut tiles: Vec<(gtk::ToggleButton, String, bool)> = Vec::new();
     for cat in &categories {
         for a in ui.catalog.app.iter().filter(|a| a.category == *cat) {
-            let mut note = format!("{}\n{cat}  •  {}", about(&a.id), human(a.download));
+            let mut note = format!("{}\n{}  •  {}", tr(about(&a.id)), tr(cat), size(a.download));
             if a.recommended {
-                note = format!("{note}  •  ★ Polecane");
+                note = format!("{note}  •  {}", tr("★ Polecane"));
             }
             let (u, id, name, recount) = (ui.clone(), a.id.clone(), a.name.clone(), recount.clone());
             let on = ui.cfg.borrow().apps.contains(&a.id);
@@ -78,11 +78,11 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
                 refresh_size(&u);
                 recount();
                 if on {
-                    say(&u, Mood::Happy, &format!("{name} dopisany do listy!"));
+                    say(&u, Mood::Happy, &trf("{name} dopisany do listy!", &[("name", &name)]));
                 }
             });
             if let Some(extra) = &a.note {
-                tile.set_tooltip_text(Some(extra));
+                tile.set_tooltip_text(Some(tr(extra)));
             }
             tile.set_vexpand(false);
             tile.set_size_request(-1, 68);
@@ -108,8 +108,8 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
     };
     let pills = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(6).row_spacing(6).max_children_per_line(8).hexpand(true).build();
     let mut first: Option<gtk::ToggleButton> = None;
-    let kinds = [("Wszystkie".to_string(), None, false), ("Polecane".to_string(), None, true)];
-    for (text, category, recommended) in kinds.into_iter().chain(categories.iter().map(|c| (c.to_string(), Some(c.to_string()), false))) {
+    let kinds = [(tr("Wszystkie").to_string(), None, false), (tr("Polecane").to_string(), None, true)];
+    for (text, category, recommended) in kinds.into_iter().chain(categories.iter().map(|c| (tr(c).to_string(), Some(c.to_string()), false))) {
         let pill = gtk::ToggleButton::builder().label(&text).css_classes(["c-pill"]).active(first.is_none()).build();
         pill.set_group(first.as_ref());
         first.get_or_insert_with(|| pill.clone());
@@ -122,7 +122,7 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
         pills.append(&gtk::FlowBoxChild::builder().child(&pill).focusable(false).build());
     }
     filter(None, false);
-    let mark = gtk::Button::builder().label("Zaznacz polecane").css_classes(["c-button"]).valign(gtk::Align::Center).build();
+    let mark = gtk::Button::builder().label(tr("Zaznacz polecane")).css_classes(["c-button"]).valign(gtk::Align::Center).build();
     let t = tiles.clone();
     mark.connect_clicked(move |_| {
         for (tile, _, recommended) in t.iter() {

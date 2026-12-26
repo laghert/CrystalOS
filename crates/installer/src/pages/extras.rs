@@ -4,9 +4,9 @@ use super::*;
 
 fn mb(download: u64, disk: u64) -> String {
     if download == 0 && disk == 0 {
-        return "nic do pobrania".into();
+        return tr("nic do pobrania").into();
     }
-    format!("+{} do pobrania, +{} na dysku", human(download), human(disk))
+    trf("+{down} do pobrania, +{disk} na dysku", &[("down", &size(download)), ("disk", &size(disk))])
 }
 
 pub(super) fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
@@ -32,10 +32,10 @@ pub(super) fn extras(ui: &Rc<Ui>) -> gtk::Box {
     let nvidia = ui.cfg.borrow().nvidia;
 
     // To, co działa bez żadnego wyboru.
-    let (built, inside) = card("Już w systemie, nic nie musisz robić", "object-select-symbolic", "green");
+    let (built, inside) = card(tr("Już w systemie, nic nie musisz robić"), "object-select-symbolic", "green");
     inside.add_css_class("c-pad");
     let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).min_children_per_line(4).homogeneous(true).build();
-    for (icon, text) in [("network-wireless-symbolic", "Wi-Fi i Broadcom"), ("video-x-generic-symbolic", "Kodeki"), ("video-display-symbolic", "AMD i Intel"), ("software-update-available-symbolic", "Aktualizacje")] {
+    for (icon, text) in [("network-wireless-symbolic", tr("Wi-Fi i Broadcom")), ("video-x-generic-symbolic", tr("Kodeki")), ("video-display-symbolic", tr("AMD i Intel")), ("software-update-available-symbolic", tr("Aktualizacje"))] {
         let chip = row(8);
         chip.add_css_class("c-chip");
         chip.append(&gtk::Image::from_icon_name(icon));
@@ -47,33 +47,33 @@ pub(super) fn extras(ui: &Rc<Ui>) -> gtk::Box {
 
     if let Some(drv) = ui.catalog.driver.get("nvidia") {
         let note = if nvidia {
-            format!("Wykryto kartę NVIDIA, więc zaznaczone. {}", mb(drv.download, drv.disk))
+            trf("Wykryto kartę NVIDIA, więc zaznaczone. {size}", &[("size", &mb(drv.download, drv.disk))])
         } else {
-            format!("Nie wykryto karty GTX 16xx ani RTX. Zaznacz tylko, jeśli ją masz. {}", mb(drv.download, drv.disk))
+            trf("Nie wykryto karty GTX 16xx ani RTX. Zaznacz tylko, jeśli ją masz. {size}", &[("size", &mb(drv.download, drv.disk))])
         };
         let u = ui.clone();
-        let card = choice_with(&badge("NVIDIA", "green"), &drv.name, &note, nvidia, None, move |on| {
+        let card = choice_with(&badge("NVIDIA", "green"), tr(&drv.name), &note, nvidia, None, move |on| {
             u.cfg.borrow_mut().nvidia = on;
             refresh_size(&u);
             if on {
-                say(&u, Mood::Strong, "Pełna moc dla Twojej karty!");
+                say(&u, Mood::Strong, tr("Pełna moc dla Twojej karty!"));
             }
         });
         card.set_vexpand(false);
         body.append(&card);
     }
-    body.append(&label("Programy z innych systemów (otworzysz je w Amethyst)", "c-section"));
+    body.append(&label(tr("Programy z innych systemów (otworzysz je w Amethyst)"), "c-section"));
     let mut tiles = Vec::new();
     for c in &ui.catalog.compat {
         // Krótko, żeby wszystko mieściło się bez przewijania; pełne ostrzeżenie w dymku.
         let warn = if c.warning.is_some() { "  ⚠" } else { "" };
-        let size = if c.download == 0 { "0 MB".to_string() } else { human(c.download) };
+        let size = if c.download == 0 { "0 MB".to_string() } else { size(c.download) };
         let (name, short) = match c.id.as_str() {
-            "deb" => ("Pliki .deb", "Z Debiana"),
-            "rpm" => ("Pliki .rpm", "Z Fedory"),
-            "aur" => ("AUR", "Z Arch Linux"),
-            "appimage" => ("AppImage", "Jeden plik"),
-            _ => ("Pliki .exe", "Z Windowsa"),
+            "deb" => (tr("Pliki .deb"), tr("Z Debiana")),
+            "rpm" => (tr("Pliki .rpm"), tr("Z Fedory")),
+            "aur" => ("AUR", tr("Z Arch Linux")),
+            "appimage" => ("AppImage", tr("Jeden plik")),
+            _ => (tr("Pliki .exe"), tr("Z Windowsa")),
         };
         let note = format!("{short}\n{size}{warn}");
         let (u, id) = (ui.clone(), c.id.clone());
@@ -83,7 +83,7 @@ pub(super) fn extras(ui: &Rc<Ui>) -> gtk::Box {
             toggle(&mut u.cfg.borrow_mut().compat, &id, on);
             refresh_size(&u);
         });
-        let tip = [Some(c.summary.as_str()), c.warning.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+        let tip = [Some(c.summary.as_str()), c.warning.as_deref()].into_iter().flatten().map(tr).collect::<Vec<_>>().join("\n");
         tile.set_tooltip_text(Some(&tip));
         tiles.push(tile.upcast());
     }

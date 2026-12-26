@@ -7,15 +7,15 @@ type Reload = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     let body = column(10);
     let status = label("", "c-title");
-    let (top, inside) = card("Stan połączenia", "network-wired-symbolic", "teal");
+    let (top, inside) = card(tr("Stan połączenia"), "network-wired-symbolic", "teal");
     inside.append(&status);
-    inside.append(&label("Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy.", "c-note"));
+    inside.append(&label(tr("Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy."), "c-note"));
     inside.add_css_class("c-pad");
     let list = column(8);
-    let refresh = gtk::Button::builder().label("Odśwież listę").css_classes(["c-button"]).halign(gtk::Align::End).hexpand(true).build();
+    let refresh = gtk::Button::builder().label(tr("Odśwież listę")).css_classes(["c-button"]).halign(gtk::Align::End).hexpand(true).build();
     body.append(&top);
     // Lista sieci w karcie, która bierze cały środek ekranu.
-    let (networks, inside) = card("Sieci Wi-Fi", "network-wireless-symbolic", "indigo");
+    let (networks, inside) = card(tr("Sieci Wi-Fi"), "network-wireless-symbolic", "indigo");
     inside.add_css_class("c-pad");
     inside.set_vexpand(true);
     if let Some(head) = networks.first_child().and_downcast::<gtk::Box>() {
@@ -31,17 +31,17 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&networks);
     // Pomoc dla kogoś, kto pierwszy raz podłącza komputer; wypełnia resztę ekranu.
     let help = |title: &str, icon: &str, colour: &str, steps: [&str; 3]| {
-        let (help, inside) = card(title, icon, colour);
+        let (help, inside) = card(tr(title), icon, colour);
         inside.add_css_class("c-pad");
         inside.set_spacing(6);
         for (i, step) in steps.iter().enumerate() {
-            inside.append(&label(&format!("{}.  {step}", i + 1), "c-point"));
+            inside.append(&label(&format!("{}.  {}", i + 1, tr(step)), "c-point"));
         }
         help.upcast::<gtk::Widget>()
     };
     let guides = grid(2, [
-        help("Kablem", "network-wired-symbolic", "blue", ["Włóż kabel do komputera i routera.", "Odczekaj kilka sekund.", "Kliknij „Odśwież listę”."]),
-        help("Przez Wi-Fi", "network-wireless-symbolic", "purple", ["Wybierz swoją sieć z listy.", "Wpisz hasło z naklejki na routerze.", "Poczekaj na napis „Połączono”."]),
+        help(tr("Kablem"), "network-wired-symbolic", "blue", [tr("Włóż kabel do komputera i routera."), tr("Odczekaj kilka sekund."), tr("Kliknij „Odśwież listę”.")]),
+        help(tr("Przez Wi-Fi"), "network-wireless-symbolic", "purple", [tr("Wybierz swoją sieć z listy."), tr("Wpisz hasło z naklejki na routerze."), tr("Poczekaj na napis „Połączono”.")]),
     ]);
     body.append(&guides);
 
@@ -50,16 +50,16 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
         let (status, list, live, again, ui) = (status.clone(), list.clone(), ui.live, again.clone(), ui.clone());
         Rc::new(move || {
             let online = system::online();
-            status.set_label(if online { "Połączono z internetem" } else { "Brak połączenia" });
+            status.set_label(if online { tr("Połączono z internetem") } else { tr("Brak połączenia") });
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
             let found = system::wifi_list();
             if found.is_empty() {
                 let (title, note) = if system::has_wifi() {
-                    ("Nie widać żadnych sieci Wi-Fi", "Podejdź bliżej routera albo użyj kabla.")
+                    (tr("Nie widać żadnych sieci Wi-Fi"), tr("Podejdź bliżej routera albo użyj kabla."))
                 } else {
-                    ("Nie znaleziono karty Wi-Fi", "Podłącz komputer kablem do routera.")
+                    (tr("Nie znaleziono karty Wi-Fi"), tr("Podłącz komputer kablem do routera."))
                 };
                 let empty = column(3);
                 empty.set_valign(gtk::Align::Center);
@@ -74,7 +74,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
                     empty.append(&l);
                 }
                 if online {
-                    let go = gtk::Button::builder().label("Mam internet, idę dalej").css_classes(["c-button"]).halign(gtk::Align::Center).build();
+                    let go = gtk::Button::builder().label(tr("Mam internet, idę dalej")).css_classes(["c-button"]).halign(gtk::Align::Center).build();
                     let ui = ui.clone();
                     go.connect_clicked(move |_| ui.next.emit_clicked());
                     empty.append(&go);
@@ -82,14 +82,14 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
                 list.append(&empty);
             }
             for w in found {
-                let note = format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" });
+                let note = format!("{}{}{}", trf("Sygnał {signal}%", &[("signal", &w.signal.to_string())]), if w.secured { tr(", zabezpieczona") } else { "" }, if w.active { tr(", połączona") } else { "" });
                 let button = choice("network-wireless-symbolic", if w.active { "green" } else { "blue" }, &w.ssid, &note, w.active, None, |_| {});
                 let (again, status, ui) = (again.clone(), status.clone(), ui.clone());
                 button.connect_clicked(move |b| {
                     b.set_active(w.active);
                     if !live {
-                        status.set_label("Tryb na sucho: nie zmieniam połączeń");
-                        say(&ui, Mood::Listen, "Na sucho tylko udaję, że łączę.");
+                        status.set_label(tr("Tryb na sucho: nie zmieniam połączeń"));
+                        say(&ui, Mood::Listen, tr("Na sucho tylko udaję, że łączę."));
                         return;
                     }
                     connect_dialog(b, &w.ssid, w.secured, &status, again.borrow().clone());
@@ -107,16 +107,16 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
 
 fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
     let password = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).visible(secured).build();
-    let dialog = adw::AlertDialog::new(Some("Połączyć z siecią?"), Some(ssid));
+    let dialog = adw::AlertDialog::new(Some(tr("Połączyć z siecią?")), Some(ssid));
     dialog.set_extra_child(Some(&password));
-    dialog.add_responses(&[("no", "Anuluj"), ("yes", "Połącz")]);
+    dialog.add_responses(&[("no", tr("Anuluj")), ("yes", tr("Połącz"))]);
     dialog.set_default_response(Some("yes"));
     if secured {
         dialog.set_focus(Some(&password));
     }
     let (ssid, status) = (ssid.to_string(), status.clone());
     dialog.connect_response(Some("yes"), move |_, _| {
-        status.set_label("Łączenie…");
+        status.set_label(tr("Łączenie…"));
         let mut argv: Vec<String> = ["nmcli", "--wait", "30"].map(String::from).to_vec();
         if secured {
             argv.push("--ask".into());
@@ -134,7 +134,7 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
                         r();
                     }
                     if !ok {
-                        status.set_label("Nie udało się połączyć. Sprawdź hasło.");
+                        status.set_label(tr("Nie udało się połączyć. Sprawdź hasło."));
                     }
                 }
             }

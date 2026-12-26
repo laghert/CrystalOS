@@ -47,10 +47,10 @@ fn layout(ui: &Ui, swap: u32) -> [(&'static str, f64, ()); 4] {
     let swap = f64::from(swap);
     let used = estimate(&ui.catalog, &ui.cfg.borrow()).disk as f64 / 1024.0;
     [
-        ("Rozruch", 3.0, ()),
-        ("System i programy", used, ()),
-        ("Pamięć wymiany", swap, ()),
-        ("Wolne na pliki", (total - used - swap - 3.0).max(0.0), ()),
+        (tr("Rozruch"), 3.0, ()),
+        (tr("System i programy"), used, ()),
+        (tr("Pamięć wymiany"), swap, ()),
+        (tr("Wolne na pliki"), (total - used - swap - 3.0).max(0.0), ()),
     ]
 }
 
@@ -65,7 +65,7 @@ fn disk_picture(ui: &Rc<Ui>, form: &Rc<RefCell<DiskForm>>) -> (gtk::Box, Rc<dyn 
         let total = format!("{} GB", u.disk_size_mb.get() / 1024);
         let font = area.pango_context().font_description().and_then(|d| d.family()).map_or_else(|| "Sans".to_string(), |s| s.to_string());
         let font = font.split(',').next().unwrap_or("Sans").to_string();
-        rysunki::chart(cr, u.theme.get(), f64::from(w), f64::from(h), &parts, (&total, "cały dysk"), &font);
+        rysunki::chart(cr, u.theme.get(), f64::from(w), f64::from(h), &parts, (&total, tr("cały dysk")), &font);
     });
     let legend = column(6);
     let lines: Vec<(gtk::Label, gtk::DrawingArea)> = (0..4).map(|i| {
@@ -175,7 +175,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
             apply_disk(&ui, &form.borrow(), &sizes.borrow());
             let device = form.borrow().device.clone();
             ui.disk_name.replace(models.borrow().iter().find(|m| m.0 == device).map(|m| m.1.clone()).unwrap_or_default());
-            warning.set_label(&format!("⚠  Wszystko z dysku {device} zostanie skasowane. Sprawdź, czy to ten."));
+            warning.set_label(&trf("⚠  Wszystko z dysku {device} zostanie skasowane. Sprawdź, czy to ten.", &[("device", &device)]));
             warning.set_visible(!device.is_empty());
             redraw();
         })
@@ -209,13 +209,13 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
         button.update_property(&[gtk::accessible::Property::Label(title)]);
         button
     };
-    let whole = option("Wyczyść dysk i zainstaluj CrystalOS", "Zacznij od zera na wybranym dysku. Zalecane.", ["Z wybranego dysku znikną wszystkie pliki", "Pozostałe dyski zostają nietknięte"], &[("Rozruch", "slate", false), ("CrystalOS i Twoje pliki", "blue", true)]);
-    let by_hand = option("Instalacja ręczna", "Dla zaawansowanych, np. obok Windowsa.", ["Sam wskazujesz partycje: EFI, /boot i Btrfs", "Inne systemy mogą zostać"], &[("Windows", "slate", true), ("CrystalOS", "blue", true), ("Dane", "green", true)]);
+    let whole = option(tr("Wyczyść dysk i zainstaluj CrystalOS"), tr("Zacznij od zera na wybranym dysku. Zalecane."), [tr("Z wybranego dysku znikną wszystkie pliki"), tr("Pozostałe dyski zostają nietknięte")], &[(tr("Rozruch"), "slate", false), (tr("CrystalOS i Twoje pliki"), "blue", true)]);
+    let by_hand = option(tr("Instalacja ręczna"), tr("Dla zaawansowanych, np. obok Windowsa."), [tr("Sam wskazujesz partycje: EFI, /boot i Btrfs"), tr("Inne systemy mogą zostać")], &[("Windows", "slate", true), ("CrystalOS", "blue", true), (tr("Dane"), "green", true)]);
     by_hand.set_group(Some(&whole));
     whole.set_active(true);
 
-    let advanced = gtk::Button::builder().label("Funkcje zaawansowane…").css_classes(["c-button"]).build();
-    let chosen = label("Nic nie wybrano", "c-option-note");
+    let advanced = gtk::Button::builder().label(tr("Funkcje zaawansowane…")).css_classes(["c-button"]).build();
+    let chosen = label(tr("Nic nie wybrano"), "c-option-note");
     chosen.set_valign(gtk::Align::Center);
     let advanced_row = row(14);
     advanced_row.set_margin_start(34);
@@ -268,7 +268,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     after.set_valign(gtk::Align::Fill);
     after.set_vexpand(true);
     after.set_visible(false);
-    after.append(&label("Po instalacji", "c-section"));
+    after.append(&label(tr("Po instalacji"), "c-section"));
     after.append(&picture);
     let columns = row(16);
     columns.append(&left);
@@ -279,18 +279,18 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     simple.append(&warning);
 
     // --- Ręcznie ---
-    let (first_step, inside) = card("Krok 1: przygotuj partycje", "applications-system-symbolic", "slate");
+    let (first_step, inside) = card(tr("Krok 1: przygotuj partycje"), "applications-system-symbolic", "slate");
     inside.add_css_class("c-pad");
     inside.set_spacing(8);
-    inside.append(&label("Zmniejsz albo utwórz partycje w narzędziu dysków. Gdy je zamkniesz, lista poniżej się odświeży.", "c-note"));
-    let tools = gtk::Button::builder().label("Otwórz narzędzie dysków").css_classes(["c-button"]).halign(gtk::Align::Start).build();
+    inside.append(&label(tr("Zmniejsz albo utwórz partycje w narzędziu dysków. Gdy je zamkniesz, lista poniżej się odświeży."), "c-note"));
+    let tools = gtk::Button::builder().label(tr("Otwórz narzędzie dysków")).css_classes(["c-button"]).halign(gtk::Align::Start).build();
     inside.append(&tools);
     manual.append(&first_step);
 
     let parts_drop: Vec<gtk::DropDown> = (0..4)
         .map(|i| {
             let (f, a) = (form.clone(), apply.clone());
-            let drop = gtk::DropDown::from_strings(&["— nie wybrano —"]);
+            let drop = gtk::DropDown::from_strings(&[tr("— nie wybrano —")]);
             drop.add_css_class("c-drop");
             drop.connect_selected_notify(move |r| {
                 let path = r.selected_item().and_downcast::<gtk::StringObject>()
@@ -318,11 +318,11 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
         check.upcast::<gtk::Widget>()
     };
     let (f, a) = (form.clone(), apply.clone());
-    let efi_format = format_box("Sformatuj", Box::new(move |v| {
+    let efi_format = format_box(tr("Sformatuj"), Box::new(move |v| {
         f.borrow_mut().format_efi = v;
         a();
     }));
-    efi_format.set_tooltip_text(Some("Bez zaznaczenia inne systemy zostają"));
+    efi_format.set_tooltip_text(Some(tr("Bez zaznaczenia inne systemy zostają")));
     let home_extra = row(8);
     let (f, a) = (form.clone(), apply.clone());
     let home_fs = dropdown(&HOME_FS, 0, move |i| {
@@ -332,30 +332,30 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     home_fs.set_hexpand(false);
     let (f, a) = (form.clone(), apply.clone());
     home_extra.append(&home_fs);
-    home_extra.append(&format_box("Sformatuj", Box::new(move |v| {
+    home_extra.append(&format_box(tr("Sformatuj"), Box::new(move |v| {
         f.borrow_mut().format_home = v;
         a();
     })));
-    let (second_step, inside) = card("Krok 2: wskaż, do czego służy która", "view-list-symbolic", "blue");
-    inside.append(&role("Rozruch (EFI)", "FAT32, zwykle ok. 500 MB", &parts_drop[0], Some(&efi_format)));
-    inside.append(&role("/boot", "Min. 1 GB. Zostanie sformatowana", &parts_drop[1], None));
-    inside.append(&role("System", "Btrfs. Zostanie sformatowana", &parts_drop[2], None));
-    inside.append(&role("Twoje pliki", "Opcjonalnie, osobna partycja", &parts_drop[3], Some(home_extra.upcast_ref())));
+    let (second_step, inside) = card(tr("Krok 2: wskaż, do czego służy która"), "view-list-symbolic", "blue");
+    inside.append(&role(tr("Rozruch (EFI)"), tr("FAT32, zwykle ok. 500 MB"), &parts_drop[0], Some(&efi_format)));
+    inside.append(&role("/boot", tr("Min. 1 GB. Zostanie sformatowana"), &parts_drop[1], None));
+    inside.append(&role(tr("System"), tr("Btrfs. Zostanie sformatowana"), &parts_drop[2], None));
+    inside.append(&role(tr("Twoje pliki"), tr("Opcjonalnie, osobna partycja"), &parts_drop[3], Some(home_extra.upcast_ref())));
     manual.append(&second_step);
 
     // --- Funkcje zaawansowane: szyfrowanie i pamięć wymiany ---
     let extras = column(8);
     extras.add_css_class("c-extras");
     let (f, a, u) = (form.clone(), apply.clone(), ui.clone());
-    let pass = secret("Hasło szyfrowania, min. 8 znaków", move |shown| peek(&u, shown));
-    let pass_field = field("Hasło szyfrowania", "system-lock-screen-symbolic", "purple", &pass);
+    let pass = secret(tr("Hasło szyfrowania, min. 8 znaków"), move |shown| peek(&u, shown));
+    let pass_field = field(tr("Hasło szyfrowania"), "system-lock-screen-symbolic", "purple", &pass);
     pass_field.set_visible(false);
     let (f2, a2) = (f.clone(), a.clone());
     pass.connect_changed(move |r| {
         f2.borrow_mut().passphrase = r.text().into();
         a2();
     });
-    let encrypt = gtk::CheckButton::builder().label("Zaszyfruj dysk (hasło przy każdym uruchomieniu)").build();
+    let encrypt = gtk::CheckButton::builder().label(tr("Zaszyfruj dysk (hasło przy każdym uruchomieniu)")).build();
     let swap = gtk::SpinButton::with_range(0.0, 64.0, 1.0);
     swap.set_value(4.0);
     swap.add_css_class("c-spin");
@@ -366,12 +366,12 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
             let f = form.borrow();
             let mut parts = Vec::new();
             if f.encrypt {
-                parts.push("szyfrowanie".to_string());
+                parts.push(tr("szyfrowanie").to_string());
             }
             if f.swap_gb != 4 {
-                parts.push(format!("wymiana {} GB", f.swap_gb));
+                parts.push(trf("wymiana {size} GB", &[("size", &f.swap_gb.to_string())]));
             }
-            chosen.set_label(&if parts.is_empty() { "Nic nie wybrano".to_string() } else { format!("Wybrane: {}", parts.join(", ")) });
+            chosen.set_label(&if parts.is_empty() { tr("Nic nie wybrano").to_string() } else { trf("Wybrane: {list}", &[("list", &parts.join(", "))]) });
         })
     };
     let (p2, u, s) = (pass_field.clone(), ui.clone(), summarise.clone());
@@ -381,7 +381,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
         a();
         s();
         if c.is_active() {
-            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
+            say(&u, Mood::Cover, tr("Zamknę wszystko na klucz."));
         }
     });
     let (f, a, s) = (form.clone(), apply.clone(), summarise.clone());
@@ -391,7 +391,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
         s();
     });
     let swap_row = row(10);
-    swap_row.append(&label("Pamięć wymiany (GB)", "c-option-note"));
+    swap_row.append(&label(tr("Pamięć wymiany (GB)"), "c-option-note"));
     swap_row.append(&swap);
     extras.append(&encrypt);
     extras.append(&pass_field);
@@ -426,7 +426,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 disks_box.remove(&child);
             }
             if disks.is_empty() {
-                disks_box.append(&label("Nie widzę żadnego wolnego dysku.", "c-subtitle"));
+                disks_box.append(&label(tr("Nie widzę żadnego wolnego dysku."), "c-subtitle"));
             }
             form.borrow_mut().device = disks.first().map(|d| d.path.clone()).unwrap_or_default();
             let mut first: Option<gtk::ToggleButton> = None;
@@ -434,18 +434,18 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 let (f, a, u, path) = (form.clone(), apply.clone(), ui.clone(), d.path.clone());
                 // Pełna nazwa dysku: pomyłka kasuje dane, więc nie może być ucięta.
                 let title = if d.model.is_empty() { d.path.clone() } else { d.model.clone() };
-                let note = format!("{}  •  {}  •  {}\n{}", human(d.size_mb), d.medium, d.path, d.contents);
+                let note = format!("{}  •  {}  •  {}\n{}", size(d.size_mb), tr(d.medium), d.path, d.contents);
                 let tile = choice_with(&drive_art(&ui, d.medium), &title, &note, i == 0, first.as_ref(), move |on| {
                     if on {
                         f.borrow_mut().device = path.clone();
                         a();
-                        say(&u, Mood::Measure, "Ten? Zmierzę go jeszcze raz.");
+                        say(&u, Mood::Measure, tr("Ten? Zmierzę go jeszcze raz."));
                     }
                 });
                 first.get_or_insert_with(|| tile.clone());
                 disks_box.append(&tile);
             }
-            let mut names = vec!["— nie wybrano —"];
+            let mut names = vec![tr("— nie wybrano —")];
             names.extend(parts.iter().map(|d| d.label.as_str()));
             for drop in &parts_drop {
                 drop.set_model(Some(&gtk::StringList::new(&names)));
