@@ -22,8 +22,10 @@ FROM quay.io/fedora/fedora-bootc:${FEDORA} AS wl
 RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
     dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
         https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm && \
-    dnf -y install --setopt=install_weak_deps=False akmod-wl kernel-devel-$kver && \
-    akmods --force --kernels $kver && \
+    if ! dnf -y install --setopt=install_weak_deps=False "kmod-wl-$kver"; then \
+        dnf -y install --setopt=install_weak_deps=False akmod-wl kernel-devel-$kver && \
+        akmods --force --kernels $kver; \
+    fi && \
     mkdir -p /out && cp "$(modinfo -k $kver -n wl)" /out/
 
 FROM quay.io/fedora/fedora-bootc:${FEDORA}
@@ -37,5 +39,5 @@ RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
 COPY images/files/usr/lib/udev/rules.d/81-crystalos-broadcom.rules /usr/lib/udev/rules.d/
 COPY images/files/usr/lib/modprobe.d/crystalos-wl.conf /usr/lib/modprobe.d/
 COPY images/files/usr/libexec/crystalos/broadcom-wl /usr/libexec/crystalos/
-COPY iso/build.sh iso/packages /ctx/
+COPY iso/build.sh iso/packages images/files/usr/share/crystalos/boot.png /ctx/
 RUN TEST=${TEST} bash /ctx/build.sh && rm -rf /ctx

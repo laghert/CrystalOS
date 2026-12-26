@@ -8,6 +8,7 @@ token_file=/run/secrets/github_token
 while IFS='|' read -r name url sha; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     dest=/src/$name
+    [[ -e $dest ]] && continue # pobrane we wcześniejszej warstwie
     if [[ -f /local-sources/$name.tar.gz ]]; then
         mkdir -p "$dest"
         tar -xzf "/local-sources/$name.tar.gz" -C "$dest"

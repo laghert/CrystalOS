@@ -3,6 +3,6 @@ atheros-firmware brcmfmac-firmware btrfs-progs cage cryptsetup dejavu-sans-fonts
 dosfstools dracut-live e2fsprogs gdisk gnome-disk-utility google-noto-sans-fonts
 grub2-efi-x64-cdboot gtk4 intel-gpu-firmware isomd5sum iwlwifi-dvm-firmware
 iwlwifi-mld-firmware iwlwifi-mvm-firmware libadwaita mesa-dri-drivers mesa-vulkan-drivers
-mt7xxx-firmware nvidia-gpu-firmware open-sans-fonts openssl podman polkit
-realtek-firmware rsms-inter-fonts squashfs-tools stockfish udisks2 wpa_supplicant
-xfsprogs xorriso
+mt7xxx-firmware nvidia-gpu-firmware open-sans-fonts openssl plymouth
+plymouth-system-theme podman polkit realtek-firmware rsms-inter-fonts squashfs-tools
+stockfish udisks2 wpa_supplicant xfsprogs xorriso

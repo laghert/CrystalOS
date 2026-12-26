@@ -26,6 +26,9 @@ if [[ ${TEST:-0} == 1 ]]; then
         >/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
 fi
 
+# Logo przy starcie płyty, zanim dracut zapakuje motyw do initramfs.
+install -Dm644 /ctx/boot.png /usr/share/plymouth/themes/spinner/watermark.png
+
 # shellcheck disable=SC2012 # nazwy jąder nie mają spacji
 kernel=$(ls /usr/lib/modules | head -1)
 DRACUT_NO_XATTR=1 dracut -v --force --zstd --reproducible --no-hostonly \

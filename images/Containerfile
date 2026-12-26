@@ -3,12 +3,19 @@
 ARG FEDORA=45
 ARG DESKTOP=crystalde
 
+# Osobny etap: z całego sources.lock kompozytora obchodzi tylko jego własny wiersz.
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS pins
+COPY images/sources.lock /sources.lock
+RUN grep '^llwm|' /sources.lock >/llwm.lock
+
 FROM registry.fedoraproject.org/fedora:${FEDORA} AS builder
 # Kolejność warstw: zależności i źródła zostają w cache, gdy zmienia się tylko skrypt budujący.
 COPY images/build/packages-build /ctx/build/
 RUN dnf -y install --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=20 --setopt=fastestmirror=True \
     $(cat /ctx/build/packages-build)
-COPY images/build/fetch-sources.sh /ctx/build/
+COPY images/build/fetch-sources.sh images/build/build-llwm.sh /ctx/build/
+COPY --from=pins /llwm.lock /ctx/sources.lock
+RUN bash /ctx/build/fetch-sources.sh && bash /ctx/build/build-llwm.sh
 COPY images/sources.lock /ctx/sources.lock
 # Zmiana lokalnych archiwów musi unieważnić cache pobierania.
 ARG SOURCES_STAMP=0
@@ -25,10 +32,14 @@ FROM ghcr.io/ublue-os/akmods:main-${FEDORA} AS akmods
 
 FROM ghcr.io/ublue-os/base-main:${FEDORA} AS system
 ARG DESKTOP
-COPY images/build /ctx/build
+# Najpierw to, co zmienia się rzadko (pakiety), na końcu nasze programy i pliki.
+COPY images/build/packages.sh images/build/packages-* /ctx/build/
+COPY images/files/usr/share/crystalos/boot.png /ctx/boot.png
+COPY --from=akmods /rpms /ctx/akmods
+RUN bash /ctx/build/packages.sh "${DESKTOP}" && rm -rf /ctx
+COPY images/build/image.sh /ctx/build/
 COPY images/files /ctx/files
 COPY --from=builder /out /out
-COPY --from=akmods /rpms /ctx/akmods
 RUN bash /ctx/build/image.sh "${DESKTOP}" && rm -rf /ctx /out
 ARG VERSION=lokalna
 LABEL org.opencontainers.image.title="CrystalOS" org.opencontainers.image.version="${VERSION}" containers.bootc=1
