@@ -57,5 +57,5 @@ window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
 window.t-crystal button.c-change { background: transparent; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; color: rgba(255, 255, 255, 0.75); box-shadow: none; }
 window.t-crystal button.c-change:hover { background: rgba(255, 255, 255, 0.10); color: #ffffff; }
 window.t-crystal scrollbar { background: transparent; border: none; }
-window.t-crystal scrollbar slider { min-width: 5px; min-height: 32px; border-radius: 99px; background: rgba(98, 160, 234, 0.55); border: 3px solid transparent; background-clip: padding-box; }
+window.t-crystal scrollbar slider { min-width: 5px; min-height: 32px; border-radius: 99px; background: rgba(98, 160, 234, 0.55); border: 3px solid transparent; background-clip: padding-box; margin: 0; }
 window.t-crystal entry.c-test { border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 0 10px; }

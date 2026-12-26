@@ -87,5 +87,5 @@ window.t-aqua button.c-button:not(.go) { border: 2px solid #5b3f94; box-shadow: 
 window.t-aqua button.c-button:not(.go):active { margin-top: 3px; margin-bottom: 3px; box-shadow: none; }
 .t-aqua .c-part { border: 2px solid rgba(42, 15, 92, 0.45); background: rgba(42, 15, 92, 0.18); }
 window.t-aqua scrollbar { background: transparent; border: none; }
-window.t-aqua scrollbar slider { min-width: 7px; min-height: 32px; border-radius: 99px; background: linear-gradient(180deg, #f257cf, #8e3fc4); border: 3px solid transparent; background-clip: padding-box; }
+window.t-aqua scrollbar slider { min-width: 7px; min-height: 32px; border-radius: 99px; background: linear-gradient(180deg, #f257cf, #8e3fc4); border: 3px solid transparent; background-clip: padding-box; margin: 0; }
 window.t-aqua entry.c-test { border: 2px solid #8e3fc4; border-radius: 12px; padding: 0 10px; font-size: 16px; }

@@ -207,11 +207,15 @@ struct Guard {
     close: gtk::glib::SignalHandlerId,
     /// `systemd-inhibit` żyje, dopóki ma otwarte wejście, więc nie przeżyje instalatora.
     lock: Option<std::process::Child>,
+    question: Rc<RefCell<Option<adw::AlertDialog>>>,
 }
 
 impl Guard {
     fn release(self, ui: &Ui) {
         ui.win.disconnect(self.close);
+        if let Some(dialog) = self.question.take() {
+            dialog.force_close();
+        }
         if let (Some(app), true) = (ui.win.application(), self.cookie != 0) {
             app.uninhibit(self.cookie);
         }
@@ -236,7 +240,9 @@ fn guard(ui: &Ui) -> Guard {
             .inspect_err(|e| eprintln!("systemd-inhibit: {e}"))
             .ok()
     });
-    let close = ui.win.connect_close_request(|win| {
+    let question: Rc<RefCell<Option<adw::AlertDialog>>> = Rc::default();
+    let asked = question.clone();
+    let close = ui.win.connect_close_request(move |win| {
         let dialog = adw::AlertDialog::new(Some(tr("Przerwać instalację?")), Some(tr("Trwa zapis na dysku. Przerwanie może zostawić komputer bez działającego systemu.")));
         dialog.add_responses(&[("stay", tr("Instaluj dalej")), ("close", tr("Przerwij"))]);
         dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
@@ -246,9 +252,10 @@ fn guard(ui: &Ui) -> Guard {
         // `destroy` omija to pytanie.
         dialog.connect_response(Some("close"), move |_, _| window.destroy());
         dialog.present(Some(win));
+        asked.replace(Some(dialog));
         gtk::glib::Propagation::Stop
     });
-    Guard { cookie, close, lock: lock.flatten() }
+    Guard { cookie, close, lock: lock.flatten(), question }
 }
 
 trait Unparent {
