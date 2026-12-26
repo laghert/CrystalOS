@@ -309,7 +309,9 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     mark_phases(ui);
     relabel(ui);
     ui.hint.set_label(HINTS[page]);
-    ui.hint_box.set_visible(page != 8);
+    // Na gęstych ekranach rada zabierałaby miejsce treści.
+    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("where");
+    ui.hint_box.set_visible(page == 0 || (page == 5 && !place));
     let (mood, text) = MOODS[page];
     say(ui, mood, text);
     if page == 5 {
@@ -400,6 +402,7 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
 pub fn disk_step(ui: &Ui, place: bool) {
     ui.disk_steps.set_visible_child_name(if place { "where" } else { "how" });
     set_error(ui, "");
+    ui.hint_box.set_visible(!place);
     ui.subtitle.set_label(match (place, ui.advanced.get()) {
         (false, _) => "Jak chcesz zainstalować CrystalOS?",
         (true, false) => "Na którym dysku zainstalować?",

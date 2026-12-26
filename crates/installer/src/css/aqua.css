@@ -60,7 +60,8 @@ window.t-aqua button.c-button.go { background: linear-gradient(180deg, #ff9ddf, 
 /* Jasny arkusz pod treścią: na samej wodzie wszystko się zlewało. */
 .t-aqua .c-desk { background: #efe9ff; color: #2a0f5c; border: 5px solid #2a0f5c; border-radius: 30px; margin: 14px 18px 16px 4px; box-shadow: 0 10px 0 rgba(30, 8, 70, 0.45); }
 .t-aqua .c-desk .c-headline { background: linear-gradient(100deg, #7a35c9, #b83fc4 60%, #f257cf); border-radius: 22px; margin: 14px 18px 2px 18px; padding: 8px 20px; color: #ffffff; }
-.t-aqua .c-desk .c-subtitle { color: #ffffff; }
+.t-aqua .c-desk .c-subtitle { color: #2a0f5c; text-shadow: none; }
+.t-aqua .c-desk .c-headline .c-subtitle { color: #ffffff; }
 .t-aqua .c-desk .c-section { color: #2a0f5c; text-shadow: none; }
 .t-aqua .c-desk .c-size { background: #2a0f5c; color: #ffffff; }
 .t-aqua .c-desk .c-verdict { color: #2a0f5c; text-shadow: none; }

@@ -97,6 +97,23 @@ fn network(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&top);
     body.append(&list);
     body.append(&refresh);
+    // Pomoc dla kogoś, kto pierwszy raz podłącza komputer; wypełnia resztę ekranu.
+    let help = |title: &str, icon: &str, colour: &str, steps: [&str; 3]| {
+        let (help, inside) = card(title, icon, colour);
+        inside.add_css_class("c-pad");
+        inside.set_spacing(6);
+        for (i, step) in steps.iter().enumerate() {
+            inside.append(&label(&format!("{}.  {step}", i + 1), "c-point"));
+        }
+        help.upcast::<gtk::Widget>()
+    };
+    let guides = grid(2, [
+        help("Kablem", "network-wired-symbolic", "blue", ["Włóż kabel do komputera i routera.", "Odczekaj kilka sekund.", "Kliknij „Odśwież listę”."]),
+        help("Przez Wi-Fi", "network-wireless-symbolic", "purple", ["Wybierz swoją sieć z listy.", "Wpisz hasło z naklejki na routerze.", "Poczekaj na napis „Połączono”."]),
+    ]);
+    guides.set_vexpand(true);
+    guides.set_valign(gtk::Align::End);
+    body.append(&guides);
 
     let again: Reload = Rc::default();
     let reload: Rc<dyn Fn()> = {
