@@ -4,7 +4,6 @@ use crate::ui::{Ui, nav};
 use crate::widgets::{column, label, row};
 use crate::zywy::Style;
 use adw::prelude::*;
-use gtk::gdk_pixbuf::Pixbuf;
 use gtk::{gdk, glib};
 use std::rc::Rc;
 
@@ -463,20 +462,37 @@ fn wallpaper() -> Option<gdk::Texture> {
 
 fn load_wallpaper() -> Option<gdk::Texture> {
     let name = "wallpaper-crystal-onyx.jpg";
-    let pix = [
-        format!("/usr/share/crystalde/{name}"),
-        format!("{}/../../../CrystalDE/assets/{name}", env!("CARGO_MANIFEST_DIR")),
-    ]
-    .iter()
-    .find_map(|p| Pixbuf::from_file_at_scale(p, 480, 270, false).ok())?;
-    let (w, h, stride, n) = (pix.width() as usize, pix.height() as usize, pix.rowstride() as usize, pix.n_channels() as usize);
-    let mut data = pix.read_pixel_bytes().to_vec();
+    let paths = [format!("/usr/share/crystalde/{name}"), format!("{}/../../../CrystalDE/assets/{name}", env!("CARGO_MANIFEST_DIR"))];
+    let path = paths.iter().find(|p| std::path::Path::new(p).exists())?;
+    // Czytnik JPEG wbudowany w GTK: gdk-pixbuf idzie przez osobny program, który w instalatorze zawodził.
+    let full = gdk::Texture::from_filename(path).inspect_err(|e| eprintln!("tapeta {path}: {e}")).ok()?;
+    let (fw, fh) = (full.width() as usize, full.height() as usize);
+    let mut pixels = vec![0u8; fw * fh * 4];
+    full.download(&mut pixels, fw * 4);
+    let (data, w, h) = shrink(&pixels, fw, fh, 480);
+    let mut data = data;
+    let stride = w * 4;
     for _ in 0..3 {
-        blur(&mut data, w, h, n, stride, n, 3);
-        blur(&mut data, h, w, stride, n, n, 3);
+        blur(&mut data, w, h, 4, stride, 4, 3);
+        blur(&mut data, h, w, stride, 4, 4, 3);
     }
-    let format = if n == 4 { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
-    Some(gdk::MemoryTexture::new(w as i32, h as i32, format, &glib::Bytes::from_owned(data), stride).upcast())
+    Some(gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::B8g8r8a8Premultiplied, &glib::Bytes::from_owned(data), stride).upcast())
+}
+
+/// Zmniejsza obraz czterobajtowych pikseli do szerokości około `width`, uśredniając kwadraty.
+fn shrink(pixels: &[u8], w: usize, h: usize, width: usize) -> (Vec<u8>, usize, usize) {
+    let step = (w / width).max(1);
+    let (nw, nh) = (w / step, h / step);
+    let mut out = vec![0u8; nw * nh * 4];
+    for y in 0..nh {
+        for x in 0..nw {
+            for c in 0..4 {
+                let sum: u32 = (0..step).flat_map(|dy| (0..step).map(move |dx| (dy, dx))).map(|(dy, dx)| u32::from(pixels[((y * step + dy) * w + x * step + dx) * 4 + c])).sum();
+                out[(y * nw + x) * 4 + c] = (sum / (step * step) as u32) as u8;
+            }
+        }
+    }
+    (out, nw, nh)
 }
 
 /// Rozmycie pudełkowe wzdłuż jednej osi: `step` to odstęp między pikselami linii, `line` między liniami.
@@ -493,5 +509,15 @@ fn blur(data: &mut [u8], len: usize, lines: usize, step: usize, line: usize, cha
                 data[at(i)] = (slice.iter().map(|&v| u32::from(v)).sum::<u32>() / slice.len() as u32) as u8;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shrinking_averages_the_pixels() {
+        let pixels = [[0u8; 4], [100; 4], [200; 4], [100; 4]].concat();
+        let (out, w, h) = super::shrink(&pixels, 2, 2, 1);
+        assert_eq!((out, w, h), (vec![100; 4], 1, 1));
     }
 }

@@ -73,7 +73,8 @@ pub fn choice(icon: &str, colour: &str, title: &str, note: &str, on: bool, group
 
 /// Kafel z dowolnym obrazkiem z przodu (ikona aplikacji, znaczek formatu).
 pub fn choice_with(prefix: &impl IsA<gtk::Widget>, title: &str, note: &str, on: bool, group: Option<&gtk::ToggleButton>, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
-    let inner = row(12);
+    // Bez odstępu w wierszu: ukryty kwadracik nie może go zajmować.
+    let inner = row(0);
     // Kwadracik po lewej pokazują motywy retro, ptaszek po prawej pozostałe.
     let check = gtk::Image::from_icon_name("object-select-symbolic");
     check.add_css_class("c-box");
@@ -82,6 +83,8 @@ pub fn choice_with(prefix: &impl IsA<gtk::Widget>, title: &str, note: &str, on: 
     inner.append(prefix);
     let texts = column(1);
     texts.set_hexpand(true);
+    texts.set_margin_start(12);
+    texts.set_margin_end(12);
     texts.set_valign(gtk::Align::Center);
     texts.append(&label(title, "c-title"));
     if !note.is_empty() {

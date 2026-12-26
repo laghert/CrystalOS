@@ -36,8 +36,8 @@ window .c-board button.black label { color: #1a1038; }
 .c-mines button { padding: 0; min-width: 40px; min-height: 40px; border-radius: 6px; font-weight: 900; box-shadow: none; }
 window .c-mines button.closed { background: #8c7bc4; color: #ffffff; } window .c-mines button.open { background: #ebe8f5; color: #2a0f5c; }
 window .c-mines button.boom { background: #e0485a; color: #ffffff; }
-.c-box { -gtk-icon-size: 1px; opacity: 0; min-width: 0; margin-right: -12px; }
-.t-win9x .c-box, .t-xp .c-box { opacity: 1; margin-right: 0; }
+.c-box { -gtk-icon-size: 1px; opacity: 0; min-width: 0; }
+.t-win9x .c-box, .t-xp .c-box { opacity: 1; margin-right: 12px; }
 .c-format { min-width: 40px; min-height: 40px; padding: 0 4px; border-radius: 10px; font-weight: 900; font-size: 12px; color: #ffffff; }
 .c-format.pink { background: #c93b77; } .c-format.orange { background: #c95f10; } .c-format.blue { background: #2f7fe0; }
 .c-format.purple { background: #8e44ad; font-size: 10px; } .c-format.teal { background: #129490; } .c-format.green { background: #258a4e; }
