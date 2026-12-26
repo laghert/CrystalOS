@@ -2,6 +2,7 @@
 //! Domyślnie działa „na sucho”; prawdziwą instalację włącza dopiero `--live` (w ISO).
 
 mod bryla;
+mod desktop;
 mod gry;
 mod pages;
 mod scena;

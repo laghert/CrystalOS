@@ -29,3 +29,6 @@ window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
 .t-crystal .c-progress progress { background: #3584e4; border-radius: 99px; }
 .t-crystal .c-log { background: #0c0d11; }
 .t-crystal .c-games { background: #17181d; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); }
+.t-crystal .c-preview { border: 1px solid rgba(255, 255, 255, 0.14); }
+.t-crystal .c-chip { background: rgba(255, 255, 255, 0.07); }
+.t-crystal .c-badge-warn { color: #ffc48a; }

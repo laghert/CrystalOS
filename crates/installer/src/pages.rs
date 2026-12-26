@@ -16,7 +16,7 @@ pub const LAYOUTS: [(&str, &str); 4] = [("Polski (programisty)", "pl"), ("US", "
 const HOME_FS: [&str; 3] = ["btrfs", "ext4", "xfs"];
 /// Powitanie w każdym z języków i to, co Aksel mówi po wyborze.
 const GREETINGS: [(&str, &str); 4] = [("Cześć!", "Super, mówimy po polsku."), ("Hello!", "Great, English it is!"), ("Hallo!", "Prima, auf Deutsch!"), ("Привіт!", "Чудово, українською!")];
-const COLOURS: [&str; 8] = ["blue", "teal", "indigo", "purple", "green", "pink", "orange", "slate"];
+const COLOURS: [&str; 4] = ["blue", "teal", "indigo", "purple"];
 
 type Reload = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 /// Sekcja podsumowania: tytuł, ikona, kolor, wiersze.
@@ -27,7 +27,7 @@ pub fn all(ui: &Rc<Ui>) -> [gtk::Widget; 9] {
         scrolled(&region(ui)),
         scrolled(&network(ui)),
         scrolled(&account(ui)),
-        scrolled(&desktop(ui)),
+        scrolled(&crate::desktop::page(ui)),
         scrolled(&extras(ui)),
         scrolled(&disk(ui)),
         scrolled(&apps(ui)),
@@ -348,27 +348,6 @@ fn mb(download: u64, disk: u64) -> String {
     format!("+{} do pobrania, +{} na dysku", human(download), human(disk))
 }
 
-fn desktop(ui: &Rc<Ui>) -> gtk::Box {
-    let body = column(10);
-    let mut first: Option<gtk::ToggleButton> = None;
-    let mut tiles = Vec::new();
-    for (i, d) in ui.catalog.desktop.iter().enumerate() {
-        let (u, id, name) = (ui.clone(), d.id.clone(), d.name.clone());
-        let note = format!("{}\n{}", d.summary, mb(d.download, d.disk));
-        let tile = choice("video-display-symbolic", COLOURS[(i + 3) % 8], &d.name, &note, i == 0, first.as_ref(), move |on| {
-            if on {
-                u.cfg.borrow_mut().desktop = id.clone();
-                refresh_size(&u);
-                say(&u, Mood::Happy, &format!("{name}? Dobry wybór!"));
-            }
-        });
-        first.get_or_insert_with(|| tile.clone());
-        tiles.push(tile.upcast());
-    }
-    body.append(&grid(2, tiles));
-    body
-}
-
 fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
     list.retain(|x| x != id);
     if on {
@@ -376,28 +355,63 @@ fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
     }
 }
 
+/// Znaczek i kolor formatu programu z innego systemu.
+fn format_of(id: &str) -> (&'static str, &'static str) {
+    match id {
+        "deb" => (".deb", "pink"),
+        "rpm" => (".rpm", "orange"),
+        "aur" => ("AUR", "blue"),
+        "appimage" => ("App\nImage", "purple"),
+        _ => (".exe", "teal"),
+    }
+}
+
 fn extras(ui: &Rc<Ui>) -> gtk::Box {
     let body = column(10);
     let nvidia = ui.cfg.borrow().nvidia;
+
+    // To, co działa bez żadnego wyboru.
+    let (built, inside) = card("Już w systemie, nic nie musisz robić", "object-select-symbolic", "green");
+    inside.add_css_class("c-pad");
+    let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(6).max_children_per_line(4).min_children_per_line(2).homogeneous(true).build();
+    for (icon, text) in [("network-wireless-symbolic", "Wi-Fi, także Broadcom"), ("video-x-generic-symbolic", "Kodeki audio i wideo"), ("video-display-symbolic", "Grafika AMD i Intel"), ("software-update-available-symbolic", "Automatyczne aktualizacje")] {
+        let chip = row(8);
+        chip.add_css_class("c-chip");
+        chip.append(&gtk::Image::from_icon_name(icon));
+        chip.append(&label(text, "c-note"));
+        chips.append(&gtk::FlowBoxChild::builder().child(&chip).focusable(false).build());
+    }
+    inside.append(&chips);
+    body.append(&built);
+
     if let Some(drv) = ui.catalog.driver.get("nvidia") {
-        let hint = if nvidia { "Wykryto kartę NVIDIA. " } else { "" };
+        body.append(&label("Karta graficzna", "c-section"));
+        let note = if nvidia {
+            format!("Wykryto kartę NVIDIA, więc zaznaczone. {}", mb(drv.download, drv.disk))
+        } else {
+            format!("Nie wykryto karty GTX 16xx ani RTX. Zaznacz tylko, jeśli ją masz. {}", mb(drv.download, drv.disk))
+        };
         let u = ui.clone();
-        body.append(&label("Sterowniki", "c-section"));
-        body.append(&choice("video-display-symbolic", "green", &drv.name, &format!("{hint}{}", mb(drv.download, drv.disk)), nvidia, None, move |on| {
+        body.append(&choice_with(&badge("NVIDIA", "green"), &drv.name, &note, nvidia, None, move |on| {
             u.cfg.borrow_mut().nvidia = on;
             refresh_size(&u);
+            if on {
+                say(&u, Mood::Strong, "Pełna moc dla Twojej karty!");
+            }
         }));
     }
-    body.append(&label("Programy z innych systemów (pobierane po pierwszym uruchomieniu)", "c-section"));
+    body.append(&label("Programy z innych systemów", "c-section"));
+    body.append(&label("Zaznaczone dociągną się po pierwszym uruchomieniu. Otworzysz je w programie Amethyst.", "c-subtitle"));
     let mut tiles = Vec::new();
-    for (i, c) in ui.catalog.compat.iter().enumerate() {
+    for c in &ui.catalog.compat {
         let mut note = format!("{}\n{}", c.summary, mb(c.download, c.disk));
         if let Some(w) = &c.warning {
             note = format!("{note}\n⚠ {w}");
         }
         let (u, id) = (ui.clone(), c.id.clone());
         let on = ui.cfg.borrow().compat.contains(&c.id);
-        tiles.push(choice("application-x-executable-symbolic", COLOURS[i % 8], &c.name, &note, on, None, move |on| {
+        let (text, colour) = format_of(&c.id);
+        tiles.push(choice_with(&badge(text, colour), &c.name, &note, on, None, move |on| {
             toggle(&mut u.cfg.borrow_mut().compat, &id, on);
             refresh_size(&u);
         }).upcast());
@@ -406,34 +420,93 @@ fn extras(ui: &Rc<Ui>) -> gtk::Box {
     body
 }
 
+/// Jedno zdanie o programie.
+fn about(id: &str) -> &'static str {
+    match id {
+        "firefox" => "Otwarta przeglądarka od Mozilli",
+        "brave" => "Przeglądarka z blokadą reklam",
+        "chrome" => "Przeglądarka od Google",
+        "spotify" => "Muzyka i podcasty",
+        "vlc" => "Odtwarza prawie każdy plik",
+        "discord" => "Czat głosowy dla graczy i nie tylko",
+        "telegram" => "Szybki komunikator",
+        "libreoffice" => "Dokumenty, arkusze i prezentacje",
+        "gimp" => "Obróbka zdjęć",
+        "obs" => "Nagrywanie ekranu i streaming",
+        "vscode" => "Edytor kodu",
+        "steam" => "Sklep i biblioteka gier",
+        _ => "",
+    }
+}
+
+/// Ikona programu (z motywu WhiteSur, jak w CrystalDE).
+fn app_icon(id: &str) -> gtk::Widget {
+    macro_rules! png {
+        ($($name:literal),*) => {
+            match id {
+                $($name => Some(include_bytes!(concat!("../assets/apps/", $name, ".png")).as_slice()),)*
+                _ => None,
+            }
+        };
+    }
+    let bytes = png!("firefox", "brave", "chrome", "spotify", "vlc", "discord", "telegram", "libreoffice", "gimp", "obs", "vscode", "steam");
+    let Some(bytes) = bytes else {
+        return tile("application-x-executable-symbolic", "slate").upcast();
+    };
+    let texture = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(bytes)).expect("wbudowany PNG");
+    let image = gtk::Image::from_paintable(Some(&texture));
+    image.set_pixel_size(44);
+    image.upcast()
+}
+
 fn apps(ui: &Rc<Ui>) -> gtk::Box {
-    let body = column(10);
+    let body = column(8);
+    let count = label("", "c-section");
+    let recount: Rc<dyn Fn()> = {
+        let (ui, count) = (ui.clone(), count.clone());
+        Rc::new(move || {
+            let cfg = ui.cfg.borrow();
+            let chosen: Vec<_> = ui.catalog.app.iter().filter(|a| cfg.apps.contains(&a.id)).collect();
+            let download: u64 = chosen.iter().map(|a| a.download).sum();
+            count.set_label(&if chosen.is_empty() {
+                "Nic nie wybrano. Zawsze możesz doinstalować w LStore.".to_string()
+            } else {
+                format!("Wybrane: {}  •  {} do pobrania", chosen.len(), human(download))
+            });
+        })
+    };
+    body.append(&count);
     let mut categories: Vec<&str> = Vec::new();
     for a in &ui.catalog.app {
         if !categories.contains(&a.category.as_str()) {
             categories.push(&a.category);
         }
     }
-    for (n, cat) in categories.into_iter().enumerate() {
-        body.append(&label(cat, "c-section"));
-        let mut tiles = Vec::new();
+    let mut tiles = Vec::new();
+    for cat in categories {
         for a in ui.catalog.app.iter().filter(|a| a.category == cat) {
-            let mut note = mb(a.download, a.disk);
+            let mut note = format!("{}\n{cat}  •  {}", about(&a.id), human(a.download));
             if a.recommended {
-                note = format!("Polecane • {note}");
+                note = format!("{note}  •  ★ Polecane");
             }
-            if let Some(extra) = &a.note {
-                note = format!("{note}\n{extra}");
-            }
-            let (u, id) = (ui.clone(), a.id.clone());
+            let (u, id, name, recount) = (ui.clone(), a.id.clone(), a.name.clone(), recount.clone());
             let on = ui.cfg.borrow().apps.contains(&a.id);
-            tiles.push(choice("application-x-executable-symbolic", COLOURS[n % 8], &a.name, &note, on, None, move |on| {
+            let tile = choice_with(&app_icon(&a.id), &a.name, &note, on, None, move |on| {
                 toggle(&mut u.cfg.borrow_mut().apps, &id, on);
                 refresh_size(&u);
-            }).upcast());
+                recount();
+                if on {
+                    say(&u, Mood::Happy, &format!("{name} dopisany do listy!"));
+                }
+            });
+            if let Some(extra) = &a.note {
+                tile.set_tooltip_text(Some(extra));
+            }
+            tiles.push(tile.upcast());
         }
-        body.append(&grid(2, tiles));
     }
+    recount();
+    body.append(&grid(2, tiles));
     body
 }
 
@@ -474,69 +547,116 @@ fn apply_disk(ui: &Ui, f: &DiskForm, sizes: &[(String, u64)]) {
     ui.cfg.borrow_mut().disk = disk;
 }
 
-/// Rysunek dysku po instalacji: części w proporcjach, z kłódką przy szyfrowaniu.
-fn disk_picture(area: &gtk::DrawingArea, ui: Rc<Ui>, form: Rc<RefCell<DiskForm>>) {
-    area.set_content_height(58);
+/// Części dysku po instalacji: nazwa, rozmiar w GB i kolor.
+fn layout(ui: &Ui, swap: u32) -> [(&'static str, f64, (f64, f64, f64)); 4] {
+    let total = ui.disk_size_mb.get() as f64 / 1024.0;
+    let swap = f64::from(swap);
+    let used = estimate(&ui.catalog, &ui.cfg.borrow()).disk as f64 / 1024.0;
+    [
+        ("Rozruch", 3.0, (0.40, 0.44, 0.54)),
+        ("System i programy", used, (0.21, 0.52, 0.89)),
+        ("Pamięć wymiany", swap, (0.56, 0.27, 0.68)),
+        ("Wolne na Twoje pliki", (total - used - swap - 3.0).max(0.0), (0.15, 0.62, 0.38)),
+    ]
+}
+
+/// Pasek dysku w proporcjach i legenda pod nim.
+fn disk_picture(ui: &Rc<Ui>, form: &Rc<RefCell<DiskForm>>) -> (gtk::Box, Rc<dyn Fn()>) {
+    let area = gtk::DrawingArea::new();
+    area.set_content_height(30);
     area.set_accessible_role(gtk::AccessibleRole::Presentation);
-    area.set_draw_func(move |area, cr, w, h| {
+    let (u, f) = (ui.clone(), form.clone());
+    area.set_draw_func(move |_, cr, w, h| {
         let (w, h) = (f64::from(w), f64::from(h));
-        let f = form.borrow();
-        let total = ui.disk_size_mb.get() as f64 / 1024.0;
-        let swap = f64::from(f.swap_gb);
-        let used = estimate(&ui.catalog, &ui.cfg.borrow()).disk as f64 / 1024.0;
-        let parts: [(&str, f64, (f64, f64, f64)); 4] = [
-            ("Start", 1.6, (0.40, 0.44, 0.54)),
-            ("System", used, (0.21, 0.52, 0.89)),
-            ("Wymiana", swap, (0.56, 0.27, 0.68)),
-            ("Wolne", (total - used - swap - 1.6).max(0.0), (0.15, 0.62, 0.38)),
-        ];
+        let total = (u.disk_size_mb.get() as f64 / 1024.0).max(1.0);
+        let parts = layout(&u, f.borrow().swap_gb);
         // Małe części dostają minimalną szerokość, żeby było je widać.
-        let weights: Vec<f64> = parts.iter().map(|p| if p.1 <= 0.0 { 0.0 } else { (p.1 / total.max(1.0)).max(0.10) }).collect();
+        let weights: Vec<f64> = parts.iter().map(|p| if p.1 <= 0.0 { 0.0 } else { (p.1 / total).max(0.035) }).collect();
         let sum: f64 = weights.iter().sum::<f64>().max(0.01);
-        let font = area.pango_context().font_description().and_then(|d| d.family()).unwrap_or_else(|| "Sans".into());
-        cr.select_font_face(&font, gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
         let mut x = 0.0;
-        for ((name, gb, colour), weight) in parts.into_iter().zip(weights) {
+        for ((_, _, colour), weight) in parts.into_iter().zip(weights) {
             let width = w * weight / sum;
-            if width <= 0.0 {
-                continue;
-            }
             cr.set_source_rgb(colour.0, colour.1, colour.2);
-            cr.rectangle(x, 0.0, width - 3.0, h);
+            cr.rectangle(x, 0.0, (width - 3.0).max(0.0), h);
             let _ = cr.fill();
-            cr.set_source_rgb(1.0, 1.0, 1.0);
-            cr.set_font_size(12.0);
-            cr.move_to(x + 9.0, 22.0);
-            let _ = cr.show_text(if f.encrypt && name == "System" { "System 🔒" } else { name });
-            cr.move_to(x + 9.0, 42.0);
-            let _ = cr.show_text(&format!("{gb:.0} GB"));
             x += width;
         }
     });
+    let legend = row(16);
+    let texts: Vec<gtk::Label> = layout(ui, 4).into_iter().map(|(_, _, colour)| {
+        let item = row(6);
+        let swatch = gtk::DrawingArea::builder().content_width(12).content_height(12).valign(gtk::Align::Center).build();
+        swatch.set_draw_func(move |_, cr, w, h| {
+            cr.set_source_rgb(colour.0, colour.1, colour.2);
+            cr.rectangle(0.0, 0.0, f64::from(w), f64::from(h));
+            let _ = cr.fill();
+        });
+        let text = label("", "c-note");
+        item.append(&swatch);
+        item.append(&text);
+        legend.append(&item);
+        text
+    }).collect();
+    let body = column(8);
+    body.append(&area);
+    body.append(&legend);
+    let (u, f) = (ui.clone(), form.clone());
+    let refresh: Rc<dyn Fn()> = Rc::new(move || {
+        for (text, (name, gb, _)) in texts.iter().zip(layout(&u, f.borrow().swap_gb)) {
+            text.set_label(&format!("{name}: {gb:.0} GB"));
+        }
+        area.queue_draw();
+    });
+    (body, refresh)
+}
+
+/// Wiersz trybu ręcznego: co to za partycja, lista i ewentualne formatowanie.
+fn role(title: &str, hint: &str, drop: &gtk::DropDown, extra: Option<&gtk::Widget>) -> gtk::Box {
+    let line = row(12);
+    line.add_css_class("c-line");
+    let texts = column(1);
+    texts.set_size_request(230, -1);
+    texts.append(&label(title, "c-title"));
+    texts.append(&label(hint, "c-note"));
+    line.append(&texts);
+    drop.set_hexpand(true);
+    drop.set_valign(gtk::Align::Center);
+    drop.update_property(&[gtk::accessible::Property::Label(title)]);
+    line.append(drop);
+    if let Some(e) = extra {
+        line.append(e);
+    }
+    line
 }
 
 fn disk(ui: &Rc<Ui>) -> gtk::Box {
     let body = column(10);
     let form = Rc::new(RefCell::new(DiskForm { swap_gb: 4, ..DiskForm::default() }));
     let sizes: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
-    let picture = gtk::DrawingArea::new();
-    disk_picture(&picture, ui.clone(), form.clone());
+    let (picture, redraw) = disk_picture(ui, &form);
+    let warning = label("", "c-badge-warn");
     let apply: Rc<dyn Fn()> = {
-        let (ui, form, sizes, picture) = (ui.clone(), form.clone(), sizes.clone(), picture.clone());
+        let (ui, form, sizes, redraw) = (ui.clone(), form.clone(), sizes.clone(), redraw.clone());
+        let warning = warning.clone();
         Rc::new(move || {
             apply_disk(&ui, &form.borrow(), &sizes.borrow());
-            picture.queue_draw();
+            let device = form.borrow().device.clone();
+            warning.set_label(&format!("⚠  Wszystko z dysku {device} zostanie skasowane."));
+            warning.set_visible(!device.is_empty());
+            redraw();
         })
     };
 
-    let simple = column(8);
-    let manual = column(8);
+    let simple = column(10);
+    let manual = column(10);
     manual.set_visible(false);
+
+    // Najpierw jedno pytanie: jak instalować.
     let mode = row(10);
     mode.set_homogeneous(true);
     let (u, a, m, s) = (ui.clone(), apply.clone(), manual.clone(), simple.clone());
-    let whole = choice("drive-harddisk-symbolic", "green", "Cały dysk", "Najprościej. Wszystko z dysku zniknie.", true, None, |_| {});
-    let by_hand = choice("applications-system-symbolic", "slate", "Ręcznie", "Własne partycje, np. obok Windowsa.", false, Some(&whole), move |v| {
+    let whole = choice("drive-harddisk-symbolic", "green", "Cały dysk (zalecane)", "Instalator sam wszystko ułoży", true, None, |_| {});
+    let by_hand = choice("applications-system-symbolic", "slate", "Ręcznie", "Np. obok Windowsa. Dla zaawansowanych", false, Some(&whole), move |v| {
         u.advanced.set(v);
         m.set_visible(v);
         s.set_visible(!v);
@@ -546,11 +666,26 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     mode.append(&by_hand);
     body.append(&mode);
 
+    // --- Cały dysk ---
+    simple.append(&label("Na którym dysku?", "c-section"));
     let disks_box = column(8);
     simple.append(&disks_box);
-    simple.append(&picture);
+    let (after, inside) = card("Tak będzie wyglądał dysk", "view-continuous-symbolic", "blue");
+    inside.add_css_class("c-pad");
+    inside.append(&picture);
+    after.set_visible(false);
+    simple.append(&after);
+    simple.append(&warning);
 
-    manual.append(&label("Utwórz partycje w narzędziu dysków, potem przypisz je tutaj. System wymaga Btrfs; /boot zawsze jest formatowana (ext4).", "c-subtitle"));
+    // --- Ręcznie ---
+    let (first_step, inside) = card("Krok 1: przygotuj partycje", "applications-system-symbolic", "slate");
+    inside.add_css_class("c-pad");
+    inside.set_spacing(8);
+    inside.append(&label("Zmniejsz albo utwórz partycje w narzędziu dysków. Gdy je zamkniesz, lista poniżej się odświeży.", "c-note"));
+    let tools = gtk::Button::builder().label("Otwórz narzędzie dysków").css_classes(["c-button"]).halign(gtk::Align::Start).build();
+    inside.append(&tools);
+    manual.append(&first_step);
+
     let parts_drop: Vec<gtk::DropDown> = (0..4)
         .map(|i| {
             let (f, a) = (form.clone(), apply.clone());
@@ -576,36 +711,82 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
             drop
         })
         .collect();
-    let titles = ["EFI (FAT32)", "/boot (min. 1 GB)", "System (Btrfs)", "Katalog domowy (opcjonalnie)"];
-    manual.append(&grid(2, parts_drop.iter().zip(titles).map(|(d, t)| field(t, "drive-harddisk-symbolic", "slate", d).upcast())));
-    let (f1, a1, f2, a2) = (form.clone(), apply.clone(), form.clone(), apply.clone());
-    let (f3, a3) = (form.clone(), apply.clone());
+    let format_box = |title: &str, set: Box<dyn Fn(bool)>| {
+        let check = gtk::CheckButton::builder().label(title).valign(gtk::Align::Center).build();
+        check.connect_toggled(move |c| set(c.is_active()));
+        check.upcast::<gtk::Widget>()
+    };
+    let (f, a) = (form.clone(), apply.clone());
+    let efi_format = format_box("Sformatuj", Box::new(move |v| {
+        f.borrow_mut().format_efi = v;
+        a();
+    }));
+    efi_format.set_tooltip_text(Some("Bez zaznaczenia inne systemy zostają"));
+    let home_extra = row(8);
+    let (f, a) = (form.clone(), apply.clone());
     let home_fs = dropdown(&HOME_FS, 0, move |i| {
-        f3.borrow_mut().home_fs = i;
-        a3();
+        f.borrow_mut().home_fs = i;
+        a();
     });
-    manual.append(&grid(2, [
-        choice("edit-clear-all-symbolic", "orange", "Sformatuj EFI", "Wyłączone zachowuje inne systemy", false, None, move |v| {
-            f1.borrow_mut().format_efi = v;
-            a1();
-        }).upcast(),
-        choice("edit-clear-all-symbolic", "orange", "Sformatuj katalog domowy", "Kasuje pliki użytkownika", false, None, move |v| {
-            f2.borrow_mut().format_home = v;
-            a2();
-        }).upcast(),
-        field("System plików katalogu domowego", "folder-symbolic", "blue", &home_fs).upcast(),
-    ]));
-    let tools = gtk::Button::builder().label("Otwórz narzędzie dysków").css_classes(["c-button"]).halign(gtk::Align::Start).build();
-    manual.append(&tools);
+    home_fs.set_hexpand(false);
+    let (f, a) = (form.clone(), apply.clone());
+    home_extra.append(&home_fs);
+    home_extra.append(&format_box("Sformatuj", Box::new(move |v| {
+        f.borrow_mut().format_home = v;
+        a();
+    })));
+    let (second_step, inside) = card("Krok 2: wskaż, do czego służy która", "view-list-symbolic", "blue");
+    inside.append(&role("Rozruch (EFI)", "FAT32, zwykle ok. 500 MB", &parts_drop[0], Some(&efi_format)));
+    inside.append(&role("/boot", "Min. 1 GB. Zostanie sformatowana", &parts_drop[1], None));
+    inside.append(&role("System", "Btrfs. Zostanie sformatowana", &parts_drop[2], None));
+    inside.append(&role("Twoje pliki", "Opcjonalnie, osobna partycja", &parts_drop[3], Some(home_extra.upcast_ref())));
+    manual.append(&second_step);
     body.append(&simple);
     body.append(&manual);
 
+    // --- Dodatki, domyślnie zwinięte ---
+    let extras = column(10);
+    let (f, a, u) = (form.clone(), apply.clone(), ui.clone());
+    let pass = secret("Hasło szyfrowania, min. 8 znaków", move |shown| peek(&u, shown));
+    let pass_field = field("Hasło szyfrowania", "system-lock-screen-symbolic", "purple", &pass);
+    pass_field.set_visible(false);
+    pass.connect_changed(move |r| {
+        f.borrow_mut().passphrase = r.text().into();
+        a();
+    });
+    let (f, a, p, u) = (form.clone(), apply.clone(), pass_field.clone(), ui.clone());
+    let encrypt = choice("changes-prevent-symbolic", "purple", "Zaszyfruj dysk", "Nikt nie odczyta plików bez hasła", false, None, move |v| {
+        f.borrow_mut().encrypt = v;
+        p.set_visible(v);
+        a();
+        if v {
+            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
+        }
+    });
+    let swap = gtk::SpinButton::with_range(0.0, 64.0, 1.0);
+    swap.set_value(4.0);
+    swap.add_css_class("c-spin");
+    let (f, a) = (form.clone(), apply.clone());
+    swap.connect_value_changed(move |r| {
+        f.borrow_mut().swap_gb = r.value() as u32;
+        a();
+    });
+    extras.append(&grid(2, [encrypt.upcast(), field("Pamięć wymiany (GB)", "media-playlist-repeat-symbolic", "pink", &swap).upcast()]));
+    extras.append(&pass_field);
+    body.append(&gtk::Expander::builder().label("Szyfrowanie i pamięć wymiany").child(&extras).css_classes(["c-more"]).build());
+
     let reload: Rc<dyn Fn()> = {
         let (disks_box, parts_drop, sizes, form, apply, ui) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone());
+        let after = after.clone();
         Rc::new(move || {
-            let disks = system::block_devices("disk");
+            let mut disks = system::block_devices("disk");
+            // Na sucho zwykle wszystkie dyski są w użyciu, a ekran warto obejrzeć.
+            if disks.is_empty() && !ui.live {
+                disks = system::example_disks();
+            }
             let parts = system::block_devices("part");
             *sizes.borrow_mut() = disks.iter().chain(&parts).map(|d| (d.path.clone(), d.size_mb)).collect();
+            after.set_visible(!disks.is_empty());
             while let Some(child) = disks_box.first_child() {
                 disks_box.remove(&child);
             }
@@ -617,7 +798,9 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
             for (i, d) in disks.iter().enumerate() {
                 let (f, a, u, path) = (form.clone(), apply.clone(), ui.clone(), d.path.clone());
                 // Pełna nazwa dysku: pomyłka kasuje dane, więc nie może być ucięta.
-                let tile = choice("drive-harddisk-symbolic", "blue", &d.label, "Cały zostanie skasowany", i == 0, first.as_ref(), move |on| {
+                let title = if d.model.is_empty() { d.path.clone() } else { d.model.clone() };
+                let note = format!("{}  •  {}  •  {}\n{}", human(d.size_mb), d.medium, d.path, d.contents);
+                let tile = choice("drive-harddisk-symbolic", if d.medium == "USB" { "orange" } else { "blue" }, &title, &note, i == 0, first.as_ref(), move |on| {
                     if on {
                         f.borrow_mut().device = path.clone();
                         a();
@@ -654,34 +837,6 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
             }
         });
     });
-
-    let (f, a, u) = (form.clone(), apply.clone(), ui.clone());
-    let pass = secret("Hasło szyfrowania, min. 8 znaków", move |shown| peek(&u, shown));
-    let pass_field = field("Hasło szyfrowania", "system-lock-screen-symbolic", "purple", &pass);
-    pass_field.set_visible(false);
-    pass.connect_changed(move |r| {
-        f.borrow_mut().passphrase = r.text().into();
-        a();
-    });
-    let (f, a, p, u) = (form.clone(), apply.clone(), pass_field.clone(), ui.clone());
-    let encrypt = choice("changes-prevent-symbolic", "purple", "Zaszyfruj dysk (LUKS)", "Hasło przy każdym uruchomieniu", false, None, move |v| {
-        f.borrow_mut().encrypt = v;
-        p.set_visible(v);
-        a();
-        if v {
-            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
-        }
-    });
-    let swap = gtk::SpinButton::with_range(0.0, 64.0, 1.0);
-    swap.set_value(4.0);
-    swap.add_css_class("c-spin");
-    let (f, a) = (form.clone(), apply.clone());
-    swap.connect_value_changed(move |r| {
-        f.borrow_mut().swap_gb = r.value() as u32;
-        a();
-    });
-    body.append(&grid(2, [encrypt.upcast(), field("Plik wymiany (GB)", "media-playlist-repeat-symbolic", "pink", &swap).upcast()]));
-    body.append(&pass_field);
 
     let mapped = Cell::new(false);
     body.connect_map(move |_| {
@@ -762,6 +917,40 @@ pub fn fill_summary(ui: &Ui) {
     }
 }
 
+/// Porady pokazywane w trakcie instalacji.
+const TIPS: [(&str, &str); 5] = [
+    ("Aktualizacje bez strachu", "System aktualizuje się w całości. Jeśli coś pójdzie źle, przy starcie wybierzesz poprzednią wersję."),
+    ("Sklep LStore", "Kolejne aplikacje doinstalujesz jednym kliknięciem, bez szukania po stronach."),
+    ("Programy z innych systemów", "Amethyst przyjmuje pliki .deb, .rpm, AppImage i .exe w jednym miejscu."),
+    ("Szukaj wszystkiego", "Jeden pasek znajduje aplikacje, okna i muzykę, a przy okazji liczy."),
+    ("Nie chcesz tylko czekać?", "Kliknij „Zagraj” albo pięć razy Aksela. Instalacja idzie dalej."),
+];
+
+fn show_tip(ui: &Ui, n: usize) {
+    let (title, body) = TIPS[n % TIPS.len()];
+    ui.tip_title.set_label(title);
+    ui.tip_body.set_label(body);
+}
+
+/// Postęp w obu paskach, szacowany czas i etap na liście motywów retro.
+fn progress(ui: &Ui, step: &str, fraction: f64, started: std::time::Instant) {
+    for (label, bar) in [(&ui.step_label, &ui.bar), (&ui.side_step, &ui.side_bar)] {
+        label.set_label(step);
+        bar.set_fraction(fraction);
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    // Na samym początku nie ma z czego liczyć, więc nie zgadujemy.
+    ui.eta.set_label(&if fraction >= 1.0 {
+        "gotowe".to_string()
+    } else if fraction < 0.05 || elapsed < 20.0 {
+        "jeszcze liczę…".to_string()
+    } else {
+        format!("około {} min", (elapsed * (1.0 - fraction) / fraction / 60.0).ceil())
+    });
+    ui.position.set(8.0 + fraction.min(0.999));
+    crate::ui::mark_phases(ui);
+}
+
 pub fn install(ui: &Rc<Ui>) {
     let holder = ui.stack.child_by_name("8").and_downcast::<gtk::Box>().expect("strona instalacji");
     while let Some(child) = holder.first_child() {
@@ -769,18 +958,38 @@ pub fn install(ui: &Rc<Ui>) {
     }
     holder.add_css_class("c-page");
     holder.set_spacing(12);
-    let step = label("Rozpoczynanie…", "c-title");
-    let bar = gtk::ProgressBar::builder().css_classes(["c-progress"]).show_text(true).build();
     let log = gtk::TextView::builder().editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).css_classes(["c-log"]).build();
-    let scroll = gtk::ScrolledWindow::builder().child(&log).min_content_height(150).vexpand(true).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&log).min_content_height(130).vexpand(true).build();
     let details = gtk::Expander::builder().label("Szczegóły").child(&scroll).build();
     let buttons = row(12);
-    holder.append(&step);
-    holder.append(&bar);
+    let tips = column(6);
+    tips.add_css_class("c-tips");
+    for w in [&ui.tip_title, &ui.tip_body] {
+        w.unparent_from_box();
+        tips.append(w);
+    }
+    for w in [ui.step_label.upcast_ref::<gtk::Widget>(), ui.bar.upcast_ref(), ui.games.upcast_ref()] {
+        w.unparent_from_box();
+    }
+    holder.append(&tips);
+    holder.append(&ui.step_label);
+    holder.append(&ui.bar);
     holder.append(&buttons);
-    ui.games.unparent_from_box();
     buttons.append(&ui.games);
     holder.append(&details);
+    let started = std::time::Instant::now();
+    progress(ui, "Rozpoczynanie…", 0.0, started);
+    show_tip(ui, 0);
+    let running = Rc::new(Cell::new(true));
+    let (u, going, mut n) = (ui.clone(), running.clone(), 0);
+    gtk::glib::timeout_add_local(std::time::Duration::from_secs(9), move || {
+        if !going.get() {
+            return gtk::glib::ControlFlow::Break;
+        }
+        n += 1;
+        show_tip(&u, n);
+        gtk::glib::ControlFlow::Continue
+    });
 
     let write = {
         let log = log.clone();
@@ -809,8 +1018,7 @@ pub fn install(ui: &Rc<Ui>) {
                     match v["type"].as_str() {
                         Some("step") => {
                             let fraction = v["fraction"].as_f64().unwrap_or(0.0);
-                            step.set_label(v["title"].as_str().unwrap_or(""));
-                            bar.set_fraction(fraction);
+                            progress(&ui, v["title"].as_str().unwrap_or(""), fraction, started);
                             // Pobieranie, potem cierpliwe czekanie, potem budowanie wieży.
                             let next = if fraction < 0.35 { 0 } else if fraction < 0.62 { 1 } else { 2 };
                             if next != stage {
@@ -829,10 +1037,12 @@ pub fn install(ui: &Rc<Ui>) {
                     }
                 }
                 Event::Exit(ok) => {
+                    running.set(false);
                     if ok {
                         say(&ui, Mood::Happy, "Gotowe! Udało się.");
-                        step.set_label(if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." });
-                        bar.set_fraction(1.0);
+                        progress(&ui, if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." }, 1.0, started);
+                        ui.position.set(9.5);
+                        crate::ui::mark_phases(&ui);
                         let b = gtk::Button::builder().label(if ui.live { "Uruchom ponownie" } else { "Zamknij" }).css_classes(["c-button", "go"]).build();
                         let ui = ui.clone();
                         b.connect_clicked(move |_| {
@@ -846,8 +1056,7 @@ pub fn install(ui: &Rc<Ui>) {
                     } else {
                         say(&ui, Mood::Error, "Coś poszło nie tak. Zajrzyj w szczegóły.");
                         let message = failed.take().unwrap_or_else(|| "Nie udało się uruchomić instalatora.".into());
-                        step.set_label(&format!("Instalacja przerwana: {message}"));
-                        bar.set_fraction(0.0);
+                        progress(&ui, &format!("Instalacja przerwana: {message}"), 0.0, started);
                         write(&message);
                         details.set_expanded(true);
                         set_error(&ui, &message);
@@ -866,10 +1075,10 @@ trait Unparent {
     fn unparent_from_box(&self);
 }
 
-impl Unparent for gtk::Button {
+impl<W: IsA<gtk::Widget>> Unparent for W {
     fn unparent_from_box(&self) {
         if let Some(parent) = self.parent().and_downcast::<gtk::Box>() {
-            parent.remove(self);
+            parent.remove(self.upcast_ref::<gtk::Widget>());
         }
     }
 }

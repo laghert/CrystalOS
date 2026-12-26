@@ -68,8 +68,18 @@ pub fn secret(placeholder: &str, seen: impl Fn(bool) + 'static) -> gtk::Entry {
 
 /// Duży kafel do wyboru. Przy `group` działa jak przycisk radiowy.
 pub fn choice(icon: &str, colour: &str, title: &str, note: &str, on: bool, group: Option<&gtk::ToggleButton>, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
+    choice_with(&tile(icon, colour), title, note, on, group, set)
+}
+
+/// Kafel z dowolnym obrazkiem z przodu (ikona aplikacji, znaczek formatu).
+pub fn choice_with(prefix: &impl IsA<gtk::Widget>, title: &str, note: &str, on: bool, group: Option<&gtk::ToggleButton>, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
     let inner = row(12);
-    inner.append(&tile(icon, colour));
+    // Kwadracik po lewej pokazują motywy retro, ptaszek po prawej pozostałe.
+    let check = gtk::Image::from_icon_name("object-select-symbolic");
+    check.add_css_class("c-box");
+    check.set_valign(gtk::Align::Center);
+    inner.append(&check);
+    inner.append(prefix);
     let texts = column(1);
     texts.set_hexpand(true);
     texts.set_valign(gtk::Align::Center);
@@ -87,6 +97,11 @@ pub fn choice(icon: &str, colour: &str, title: &str, note: &str, on: bool, group
     button.update_property(&[gtk::accessible::Property::Label(title)]);
     button.connect_toggled(move |b| set(b.is_active()));
     button
+}
+
+/// Mały znaczek z tekstem, np. „.deb” albo „Polecane”.
+pub fn badge(text: &str, colour: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).css_classes(["c-format", colour]).valign(gtk::Align::Center).halign(gtk::Align::Center).build()
 }
 
 /// Siatka o równych kolumnach.

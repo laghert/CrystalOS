@@ -37,6 +37,19 @@ pub struct Ui {
     pub themes: gtk::Button,
     pub games: gtk::Button,
     pub page: Cell<usize>,
+    /// Postęp instalacji: w treści i w bocznym panelu motywu XP.
+    pub step_label: gtk::Label,
+    pub bar: gtk::ProgressBar,
+    pub side_step: gtk::Label,
+    pub side_bar: gtk::ProgressBar,
+    pub eta: gtk::Label,
+    pub tip_title: gtk::Label,
+    pub tip_body: gtk::Label,
+    /// Etapy motywów retro (wiersz, od, do) i gdzie jesteśmy: numer strony plus postęp.
+    pub phases: RefCell<Vec<(gtk::Box, f64, f64)>>,
+    pub position: Cell<f64>,
+    /// Okienko motywu XP, które na stronie instalacji znika (został sam tekst).
+    pub frame: RefCell<Option<(gtk::Box, gtk::Widget)>>,
     pub password2: gtk::Entry,
     pub advanced: Cell<bool>,
     pub confirm: gtk::CheckButton,
@@ -148,6 +161,16 @@ pub fn build(app: &adw::Application, live: bool) {
         themes: gtk::Button::builder().css_classes(["c-button"]).valign(gtk::Align::Center).tooltip_text("Następny motyw").build(),
         games: gtk::Button::builder().label("Zagraj, żeby umilić czekanie").css_classes(["c-button"]).halign(gtk::Align::Start).build(),
         page: Cell::new(0),
+        step_label: label("", "c-title"),
+        bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).show_text(true).build(),
+        side_step: label("", "c-side-step"),
+        side_bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).build(),
+        eta: label("zależy od łącza", "c-eta"),
+        tip_title: label("", "c-tip-title"),
+        tip_body: label("", "c-tip-body"),
+        phases: RefCell::default(),
+        position: Cell::new(0.0),
+        frame: RefCell::default(),
         password2: crate::widgets::entry("", "Wpisz jeszcze raz"),
         advanced: Cell::new(false),
         confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["c-confirm"]).build(),
@@ -244,12 +267,14 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
             });
         }
     }
+    ui.position.set(page as f64);
+    mark_phases(ui);
+    relabel(ui);
     let (mood, text) = MOODS[page];
     say(ui, mood, text);
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
     ui.size.set_visible(page < 8);
-    ui.next.set_label(if page == 7 { "Zainstaluj" } else { "Dalej" });
     if page == 7 {
         ui.confirm.set_active(false);
         pages::fill_summary(ui);
@@ -261,6 +286,38 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
             root.set_focus(None::<&gtk::Widget>);
         }
         child.child_focus(gtk::DirectionType::TabForward);
+    }
+}
+
+/// Podpisy przycisków i ramka zależą od motywu i strony.
+pub fn relabel(ui: &Ui) {
+    let page = ui.page.get();
+    let retro = matches!(ui.theme.get(), Theme::Win9x | Theme::Xp);
+    ui.back.set_label(if retro { "< Wstecz" } else { "Wstecz" });
+    ui.next.set_label(match (page == 7, retro) {
+        (true, false) => "Zainstaluj",
+        (true, true) => "Zainstaluj >",
+        (false, false) => "Dalej",
+        (false, true) => "Dalej >",
+    });
+    if let Some((dialog, titlebar)) = ui.frame.borrow().as_ref() {
+        titlebar.set_visible(page != 8);
+        if page == 8 {
+            dialog.add_css_class("bare");
+        } else {
+            dialog.remove_css_class("bare");
+        }
+    }
+}
+
+/// Zaznacza zrobione i bieżący etap na liście motywów retro.
+pub fn mark_phases(ui: &Ui) {
+    let at = ui.position.get();
+    for (row, from, to) in ui.phases.borrow().iter() {
+        for class in ["done", "current", "later"] {
+            row.remove_css_class(class);
+        }
+        row.add_css_class(if at >= *to { "done" } else if at >= *from { "current" } else { "later" });
     }
 }
 
@@ -277,6 +334,7 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
             }
             c::validate_hostname(&cfg.hostname)
         }
+        3 if !crate::desktop::PUBLISHED.contains(&cfg.desktop.as_str()) => Err("Obraz tego pulpitu nie jest jeszcze publikowany. Wybierz CrystalDE, żeby przejść dalej.".into()),
         5 => {
             cfg.validate(&ui.catalog).map_err(|e| {
                 if e.starts_with("Niepoprawne urządzenie") { "Wybierz dysk lub wszystkie wymagane partycje.".into() } else { e }

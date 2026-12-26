@@ -7,6 +7,12 @@ pub struct Device {
     pub path: String,
     pub size_mb: u64,
     pub label: String,
+    /// Nazwa modelu albo system plików partycji.
+    pub model: String,
+    /// „NVMe”, „SSD”, „Dysk talerzowy” albo „USB” (dla całych dysków).
+    pub medium: &'static str,
+    /// Co teraz jest na dysku, ludzkimi słowami.
+    pub contents: String,
 }
 
 fn output(argv: &[&str]) -> String {
@@ -17,9 +23,13 @@ fn output(argv: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+/// NAME musi być na liście: bez niego lsblk zwraca płaską listę i nie widać, że dysk ma
+/// zamontowane partycje.
+const COLUMNS: &str = "NAME,PATH,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,RO,ROTA,TRAN";
+
 /// Dyski bez zamontowanych partycji (pendrive z instalatorem odpada) albo partycje.
 pub fn block_devices(kind: &str) -> Vec<Device> {
-    let json = output(&["lsblk", "-J", "-b", "-o", "PATH,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,RO"]);
+    let json = output(&["lsblk", "-J", "-b", "-o", COLUMNS]);
     let v: Value = serde_json::from_str(&json).unwrap_or_default();
     let mut out = Vec::new();
     for disk in v["blockdevices"].as_array().into_iter().flatten() {
@@ -28,9 +38,57 @@ pub fn block_devices(kind: &str) -> Vec<Device> {
     out
 }
 
+/// Zmyślone dyski do oglądania ekranu w trybie na sucho.
+pub fn example_disks() -> Vec<Device> {
+    let disk = |path: &str, gb: u64, model: &str, medium, contents: &str| Device {
+        path: path.into(),
+        size_mb: gb * 1024,
+        label: format!("{path}  •  {gb} GB  {model}"),
+        model: model.into(),
+        medium,
+        contents: contents.into(),
+    };
+    vec![
+        disk("/dev/przyklad1", 476, "Przykładowy dysk NVMe", "NVMe", "Teraz są tu: Windows albo dane z Windowsa"),
+        disk("/dev/przyklad2", 931, "Przykładowy dysk na dane", "Dysk talerzowy", "Wygląda na pusty"),
+    ]
+}
+
 fn mounted(v: &Value) -> bool {
     v["mountpoints"].as_array().is_some_and(|m| m.iter().any(|p| p.is_string()))
         || v["children"].as_array().is_some_and(|c| c.iter().any(mounted))
+}
+
+fn medium(v: &Value) -> &'static str {
+    match v["tran"].as_str() {
+        Some("usb") => "USB",
+        Some("nvme") => "NVMe",
+        _ if v["rota"].as_bool() == Some(true) => "Dysk talerzowy",
+        _ => "SSD",
+    }
+}
+
+/// Streszczenie systemów plików na dysku, żeby było widać, co się skasuje.
+fn contents(v: &Value) -> String {
+    fn walk(v: &Value, found: &mut Vec<&'static str>) {
+        let name = match v["fstype"].as_str() {
+            Some("ntfs") | Some("BitLocker") => Some("Windows albo dane z Windowsa"),
+            Some("ext4" | "btrfs" | "xfs") => Some("Linux albo dane z Linuksa"),
+            Some("crypto_LUKS") => Some("zaszyfrowane dane"),
+            Some("apfs" | "hfsplus") => Some("dane z macOS"),
+            Some("exfat") => Some("pliki (exFAT)"),
+            _ => None,
+        };
+        if let Some(n) = name.filter(|n| !found.contains(n)) {
+            found.push(n);
+        }
+        for c in v["children"].as_array().into_iter().flatten() {
+            walk(c, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(v, &mut found);
+    if found.is_empty() { "Wygląda na pusty".into() } else { format!("Teraz są tu: {}", found.join(", ")) }
 }
 
 fn collect(v: &Value, kind: &str, out: &mut Vec<Device>) {
@@ -43,6 +101,9 @@ fn collect(v: &Value, kind: &str, out: &mut Vec<Device>) {
             path: path.into(),
             size_mb,
             label: format!("{path}  •  {}  {extra}", crystalos_core::size::human(size_mb)),
+            model: extra.to_string(),
+            medium: medium(v),
+            contents: contents(v),
         });
     }
     for c in v["children"].as_array().into_iter().flatten() {
@@ -175,5 +236,32 @@ mod nvidia_tests {
         assert!(gpu("0x2204") && gpu("0x1f82") && gpu("0x1e02"));
         assert!(!gpu("0x1c82") && !gpu("0x1d81") && !gpu(""));
         assert!(!super::supported_nvidia("0x10de", "0x040300", "0x2204"));
+    }
+}
+
+#[cfg(test)]
+mod contents_tests {
+    #[test]
+    fn says_what_will_be_lost() {
+        let disk = serde_json::json!({"children": [{"fstype": "ntfs"}, {"fstype": "vfat"}, {"fstype": "ext4"}]});
+        assert_eq!(super::contents(&disk), "Teraz są tu: Windows albo dane z Windowsa, Linux albo dane z Linuksa");
+        assert_eq!(super::contents(&serde_json::json!({})), "Wygląda na pusty");
+    }
+}
+
+#[cfg(test)]
+mod lsblk_tests {
+    #[test]
+    fn disk_with_a_mounted_partition_is_not_offered() {
+        assert!(super::COLUMNS.starts_with("NAME,"));
+        let disk = serde_json::json!({"path": "/dev/sda", "type": "disk", "size": 1000, "children": [
+            {"path": "/dev/sda1", "type": "part", "size": 500, "mountpoints": ["/home"]},
+            {"path": "/dev/sda2", "type": "part", "size": 500, "mountpoints": [null]}]});
+        let mut disks = Vec::new();
+        super::collect(&disk, "disk", &mut disks);
+        assert!(disks.is_empty());
+        let mut parts = Vec::new();
+        super::collect(&disk, "part", &mut parts);
+        assert_eq!(parts.len(), 1);
     }
 }

@@ -53,12 +53,15 @@ fn free(widget: &impl IsA<gtk::Widget>) {
 pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     ui.theme.set(theme);
     ui.themes.set_label(&format!("Motyw: {}", theme.name()));
-    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref()] {
+    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref(), ui.eta.upcast_ref(), ui.side_step.upcast_ref(), ui.side_bar.upcast_ref()] {
         free(w);
     }
     for w in ui.steps.iter().chain(&ui.dots) {
         free(w);
     }
+    ui.phases.borrow_mut().clear();
+    ui.frame.replace(None);
+    ui.bubble.set_justify(gtk::Justification::Center);
     while let Some(child) = ui.shell.first_child() {
         ui.shell.remove(&child);
     }
@@ -73,6 +76,8 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     shell.set_hexpand(true);
     shell.set_vexpand(true);
     ui.shell.append(&shell);
+    crate::ui::mark_phases(ui);
+    crate::ui::relabel(ui);
     // Po przełożeniu przycisku Enter nadal ma znaczyć „Dalej”.
     ui.win.set_default_widget(Some(&ui.next));
 }
@@ -98,6 +103,14 @@ fn png(bytes: &'static [u8], width: i32, height: i32, name: &str) -> gtk::Pictur
     picture.set_content_fit(gtk::ContentFit::ScaleDown);
     picture.set_alternative_text(Some(name));
     picture
+}
+
+/// Sam znak CrystalOS w zadanym rozmiarze.
+fn mark(size: i32) -> gtk::Image {
+    let texture = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../assets/znak.png"))).expect("wbudowany PNG");
+    let image = gtk::Image::from_paintable(Some(&texture));
+    image.set_pixel_size(size);
+    image
 }
 
 fn logo() -> gtk::Picture {
@@ -227,65 +240,129 @@ fn aqua(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     (crate::scena::Scena::new().upcast(), shell)
 }
 
-/// Instalator z lat 90.: etapy po lewej, Aksel tam, gdzie bywał szacowany czas.
+/// Lista etapów jak w dawnych instalatorach: kilka faz zamiast dziewięciu ekranów.
+/// Każda faza to (napis, ikona, od, do) w skali „numer strony + postęp instalacji”.
+fn phases(ui: &Ui, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
+    let column_of = column(10);
+    for &(text, icon, from, to) in list {
+        let line = row(10);
+        line.add_css_class("c-phase");
+        let mark = column(0);
+        mark.add_css_class("c-bullet");
+        mark.set_valign(gtk::Align::Start);
+        mark.append(&gtk::Image::from_icon_name(icon));
+        line.append(&mark);
+        let words = label(text, "c-phase-name");
+        words.set_max_width_chars(20);
+        line.append(&words);
+        column_of.append(&line);
+        ui.phases.borrow_mut().push((line, from, to));
+    }
+    column_of
+}
+
+/// Układ z roku 1998: czarny pasek etapów, niebieski deseń i szare okno pośrodku.
 fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Pixel, 230, 214, Some("CrystalPixel"));
-    let side = column(8);
+    ui.zywy.set_look(Style::Pixel, 150, 140, Some("CrystalPixel"));
+    let header = row(10);
+    header.add_css_class("c-header");
+    let brand = row(10);
+    brand.set_halign(gtk::Align::Center);
+    brand.set_hexpand(true);
+    brand.append(&mark(34));
+    for (text, class) in [("CrystalOS 98", "c-banner"), ("Instalator", "c-banner-thin")] {
+        brand.append(&gtk::Label::builder().label(text).css_classes([class]).build());
+    }
+    header.append(&brand);
+    if let Some(d) = dry(ui) {
+        header.append(&d);
+    }
+
+    let side = column(10);
     side.add_css_class("c-side");
-    side.set_size_request(270, -1);
-    side.append(&png(include_bytes!("../assets/ll-wide.png"), 230, 58, "Laghert Labs"));
-    side.append(&steps(ui));
+    side.set_size_request(240, -1);
+    side.append(&phases(ui, &[
+        ("Przygotowanie instalatora", "preferences-desktop-locale-symbolic", 0.0, 2.0),
+        ("Zbieranie informacji o komputerze", "edit-paste-symbolic", 2.0, 8.0),
+        ("Kopiowanie plików CrystalOS", "edit-copy-symbolic", 8.0, 8.5),
+        ("Konfigurowanie sprzętu i ustawień", "applications-system-symbolic", 8.5, 9.0),
+        ("Ponowne uruchomienie komputera", "system-reboot-symbolic", 9.0, 10.0),
+    ]));
+    side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    let time = row(10);
+    time.append(&gtk::Image::from_icon_name("preferences-system-time-symbolic"));
+    let texts = column(2);
+    texts.append(&label("Szacowany czas do końca:", "c-phase-name"));
+    texts.append(&ui.eta);
+    time.append(&texts);
+    side.append(&time);
+    side.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    ui.bubble.set_halign(gtk::Align::Start);
+    ui.bubble.set_margin_top(0);
+    ui.bubble.set_justify(gtk::Justification::Left);
+    side.append(&ui.bubble);
+    side.append(&ui.zywy);
     let spacer = column(0);
     spacer.set_vexpand(true);
     side.append(&spacer);
-    ui.bubble.set_halign(gtk::Align::Fill);
-    ui.bubble.set_margin_top(0);
-    side.append(&ui.bubble);
-    side.append(&ui.zywy);
+    side.append(&png(include_bytes!("../assets/ll-wide.png"), 210, 35, "Laghert Labs"));
 
     let dialog = column(0);
     dialog.add_css_class("c-window");
     dialog.set_vexpand(true);
     dialog.set_hexpand(true);
-    let bar = row(0);
+    let bar = gtk::CenterBox::new();
     bar.add_css_class("c-titlebar");
-    let name = label("Instalator CrystalOS", "c-bar-name");
-    name.set_hexpand(true);
-    bar.append(&name);
-    bar.append(&gtk::Label::builder().label("×").css_classes(["c-close"]).build());
+    bar.set_center_widget(Some(&gtk::Label::new(Some("Instalator CrystalOS 98"))));
+    bar.set_end_widget(Some(&gtk::Label::builder().label("×").css_classes(["c-close"]).build()));
     dialog.append(&bar);
+    let inside = row(0);
+    inside.set_vexpand(true);
+    let art = column(0);
+    art.add_css_class("c-art");
+    let computer = gtk::Image::from_icon_name("computer");
+    computer.set_pixel_size(52);
+    computer.set_valign(gtk::Align::Start);
+    art.append(&computer);
+    inside.append(&art);
+    let content = column(0);
+    content.set_hexpand(true);
     let head = column(2);
     head.add_css_class("c-headline");
     head.append(&ui.title);
     head.append(&ui.subtitle);
-    dialog.append(&head);
-    dialog.append(&page_area(ui));
+    content.append(&head);
+    content.append(&page_area(ui));
+    inside.append(&content);
+    dialog.append(&inside);
+    dialog.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     dialog.append(&nav(ui));
 
-    let right = column(10);
-    right.add_css_class("c-desk");
-    right.set_hexpand(true);
-    let banner = row(10);
-    let big = label("Instalator CrystalOS", "c-banner");
-    big.set_hexpand(true);
-    banner.append(&big);
-    if let Some(d) = dry(ui) {
-        banner.append(&d);
-    }
-    right.append(&banner);
-    right.append(&dialog);
-    let shell = row(0);
-    shell.append(&side);
-    shell.append(&right);
+    let desk = column(0);
+    desk.add_css_class("c-desk");
+    desk.set_hexpand(true);
+    desk.append(&dialog);
+    let middle = row(0);
+    middle.set_vexpand(true);
+    middle.append(&side);
+    middle.append(&desk);
+    let shell = column(0);
+    shell.append(&header);
+    shell.append(&middle);
     (flat("c-wallpaper"), shell)
 }
 
-/// Instalator z początku wieku: granatowe pasy i lista etapów na niebieskim.
+/// Układ z roku 2001: granatowe pasy, lista faz z kulkami, czas i zielony pasek po lewej.
+/// W czasie instalacji po prawej zostaje sam biały tekst, tak jak w pierwowzorze.
 fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Solid, 270, 250, Some("Open Sans"));
-    let top = row(12);
+    ui.zywy.set_look(Style::Solid, 190, 172, Some("Open Sans"));
+    let top = row(10);
     top.add_css_class("c-header");
-    top.append(&logo());
+    top.append(&mark(36));
+    top.append(&gtk::Label::builder().label("CrystalOS").css_classes(["c-banner"]).build());
+    let era = gtk::Label::builder().label("xp").css_classes(["c-banner-era"]).build();
+    era.set_valign(gtk::Align::Start);
+    top.append(&era);
     let spacer = row(0);
     spacer.set_hexpand(true);
     top.append(&spacer);
@@ -293,10 +370,26 @@ fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
         top.append(&d);
     }
 
-    let side = column(6);
+    let side = column(12);
     side.add_css_class("c-side");
-    side.set_size_request(300, -1);
-    side.append(&steps(ui));
+    side.set_size_request(270, -1);
+    side.append(&phases(ui, &[
+        ("Zbieranie informacji", "object-select-symbolic", 0.0, 3.0),
+        ("Wybór pulpitu i sterowników", "object-select-symbolic", 3.0, 5.0),
+        ("Przygotowanie instalacji", "object-select-symbolic", 5.0, 8.0),
+        ("Instalowanie CrystalOS", "object-select-symbolic", 8.0, 9.0),
+        ("Kończenie instalacji", "object-select-symbolic", 9.0, 10.0),
+    ]));
+    let time = column(0);
+    time.add_css_class("c-time");
+    time.append(&label("Instalacja potrwa jeszcze:", "c-phase-name"));
+    ui.eta.set_margin_start(20);
+    time.append(&ui.eta);
+    side.append(&time);
+    let meter = column(3);
+    meter.append(&ui.side_step);
+    meter.append(&ui.side_bar);
+    side.append(&meter);
     let spacer = column(0);
     spacer.set_vexpand(true);
     side.append(&spacer);
@@ -305,25 +398,60 @@ fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     side.append(&ui.bubble);
     side.append(&ui.zywy);
 
-    let main = column(0);
-    main.add_css_class("c-desk");
-    main.set_hexpand(true);
-    let head = column(2);
+    let dialog = column(0);
+    dialog.add_css_class("c-window");
+    dialog.set_vexpand(true);
+    dialog.set_overflow(gtk::Overflow::Hidden);
+    let titlebar = row(0);
+    titlebar.add_css_class("c-titlebar");
+    let name = label("Instalator CrystalOS", "c-bar-name");
+    name.set_hexpand(true);
+    titlebar.append(&name);
+    titlebar.append(&gtk::Label::builder().label("×").css_classes(["c-close"]).build());
+    dialog.append(&titlebar);
+    let head = row(10);
     head.add_css_class("c-headline");
-    head.append(&ui.title);
-    head.append(&ui.subtitle);
-    main.append(&head);
-    main.append(&page_area(ui));
+    let words = column(2);
+    words.set_hexpand(true);
+    words.append(&ui.title);
+    words.append(&ui.subtitle);
+    head.append(&words);
+    head.append(&mark(40));
+    dialog.append(&head);
+    dialog.append(&page_area(ui));
+    let buttons = row(10);
+    buttons.add_css_class("c-nav");
+    buttons.append(&gtk::Box::builder().hexpand(true).build());
+    buttons.append(&ui.back);
+    buttons.append(&ui.next);
+    dialog.append(&buttons);
+    ui.frame.replace(Some((dialog.clone(), titlebar.upcast())));
+
+    let desk = column(0);
+    desk.add_css_class("c-desk");
+    desk.set_hexpand(true);
+    desk.append(&dialog);
     let middle = row(0);
     middle.set_vexpand(true);
     middle.append(&side);
-    middle.append(&main);
+    middle.append(&desk);
+    let footer = row(12);
+    footer.add_css_class("c-footer");
+    footer.append(&ui.themes);
+    let spacer = row(0);
+    spacer.set_hexpand(true);
+    footer.append(&spacer);
+    footer.append(&ui.size);
+    let dots = row(8);
+    dots.set_valign(gtk::Align::Center);
+    for d in &ui.dots {
+        dots.append(d);
+    }
+    footer.append(&dots);
     let shell = column(0);
     shell.append(&top);
     shell.append(&middle);
-    let bottom = nav(ui);
-    bottom.add_css_class("c-footer");
-    shell.append(&bottom);
+    shell.append(&footer);
     (flat("c-wallpaper"), shell)
 }
 
