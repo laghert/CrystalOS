@@ -27,3 +27,13 @@ while IFS='|' read -r name url sha; do
     fi
     echo "$name: $sha"
 done < /ctx/sources.lock
+
+# Programy spoza sources.lock tylko do testów lokalnych (np. lpm, zanim ma repozytorium).
+for archive in /local-sources/*.tar.gz; do
+    [[ -e $archive ]] || continue
+    name=$(basename "$archive" .tar.gz)
+    [[ -d /src/$name ]] && continue
+    mkdir -p "/src/$name"
+    tar -xzf "$archive" -C "/src/$name"
+    echo "$name: dodatkowe lokalne archiwum"
+done

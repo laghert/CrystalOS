@@ -88,6 +88,12 @@ install -Dm755 "$(bin LStore lstore)" $OUT/usr/bin/lstore
 install -Dm644 -t $OUT/usr/share/applications /src/LStore/lstore.desktop
 install -Dm644 /src/LStore/assets/lstore.svg $OUT/usr/share/icons/hicolor/scalable/apps/lstore.svg
 
+echo "== lpm"
+if [[ -d /src/lpm ]]; then
+    cargo_build /src/lpm --locked
+    install -Dm755 "$(bin lpm lpm)" $OUT/usr/bin/lpm
+fi
+
 echo "== Amethyst"
 if [[ -d /src/Amethyst ]]; then
     cargo_build /src/Amethyst --locked
