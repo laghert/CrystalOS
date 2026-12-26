@@ -11,6 +11,7 @@ use system::{Class, Deployment, Status};
 const HELPER: &str = "/usr/libexec/crystalos/system-action";
 const HEALTH: &str = "/usr/lib/greenboot/check/required.d/50-crystalos.sh";
 const FAILURE: &str = "/var/lib/crystalos/last-failure";
+const BLOCKED: &str = "/var/lib/crystalos/update-blocked";
 
 struct Win {
     window: adw::ApplicationWindow,
@@ -202,6 +203,40 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         "Aktualizowanie systemu",
         vec![helper("upgrade")],
     );
+    let extra = status.extra_packages();
+    if !extra.is_empty() {
+        let blocked = Path::new(BLOCKED).exists();
+        let note = if blocked {
+            "Ostatnia aktualizacja się nie udała. Któryś z nich może ją blokować."
+        } else {
+            "Zostają przy aktualizacjach. Gdy któryś je zablokuje, tu go usuniesz."
+        };
+        let r = row(
+            &group,
+            &format!("Doinstalowane pakiety: {}", extra.join(", ")),
+            note,
+        );
+        if blocked {
+            r.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        }
+        let w = win.clone();
+        let list = extra.join(", ");
+        button(&r, "Usuń i zaktualizuj", Some("destructive-action")).connect_clicked(move |_| {
+            let dialog = adw::AlertDialog::new(
+                Some("Usunąć doinstalowane pakiety?"),
+                Some(&format!(
+                    "Znikną: {list}. Twoje pliki zostają, a pakiety możesz potem zainstalować ponownie."
+                )),
+            );
+            dialog.add_responses(&[("no", "Anuluj"), ("yes", "Usuń i zaktualizuj")]);
+            dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+            let win = w.clone();
+            dialog.connect_response(Some("yes"), move |_, _| {
+                run(&win, "Aktualizowanie systemu", &[helper("upgrade-clean")]);
+            });
+            dialog.present(Some(&w.window));
+        });
+    }
     if let Some(d) = status.previous() {
         let r = row(&group, "Wróć do poprzedniej wersji", &describe(d));
         action(

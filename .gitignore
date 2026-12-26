@@ -2,3 +2,4 @@
 /output/
 *.iso
 *.qcow2
+/crates/installer/target/

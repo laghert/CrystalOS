@@ -2,7 +2,9 @@
 # Uruchamiany w maszynie budującej. Buduje testowe ISO (TEST=1) do /root/output.
 set -euo pipefail
 cd /root/CrystalOS
+# CrystalDE z kopii roboczej (vm.sh sync), więc token GitHuba nie jest potrzebny.
 podman build --cap-add sys_admin --security-opt label=disable --build-arg TEST="${TEST:-1}" \
+    -v /root/local-sources:/local-sources:ro \
     -f iso/Containerfile -t localhost/crystalos-installer .
 rm -rf /root/output && mkdir -p /root/output
 podman run --rm --privileged --security-opt label=disable \

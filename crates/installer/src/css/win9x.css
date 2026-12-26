@@ -1,0 +1,60 @@
+/* Retro 98: czarny pasek etapów, niebieski deseń, szare wypukłe okno, pikselowa czcionka. */
+window.t-win9x { background: #000000; color: #000000; }
+window.t-win9x, window.t-win9x * { font-family: "CrystalPixel", "Liberation Sans", sans-serif; font-weight: normal; letter-spacing: 0; text-shadow: none; }
+.t-win9x .c-wallpaper { background: #000000; }
+.t-win9x .c-header { background: #000000; color: #ffffff; padding: 8px 16px; }
+.t-win9x .c-header .c-banner { font-size: 30px; }
+.t-win9x .c-header .c-banner-thin { font-size: 30px; color: #c0c0c0; }
+.t-win9x .c-dry { color: #ffff00; font-size: 13px; }
+.t-win9x .c-side { background: #000000; color: #ffffff; padding: 12px 14px; }
+.t-win9x .c-phase-name { font-size: 15px; }
+.t-win9x .c-bullet { min-width: 26px; min-height: 26px; color: #c0c0c0; }
+.t-win9x .c-bullet image { -gtk-icon-size: 20px; margin: 3px; }
+.t-win9x .c-phase.current { color: #ffff00; }
+.t-win9x .c-phase.current .c-bullet { color: #ffff00; }
+.t-win9x .c-phase.done .c-bullet { color: #00d000; }
+.t-win9x .c-side separator { background: #ffffff; min-height: 2px; }
+.t-win9x .c-eta { font-size: 16px; }
+.t-win9x .c-bubble { background: none; color: #ffff00; border: none; padding: 0; font-size: 15px; }
+.t-win9x .c-desk { padding: 26px 40px;
+  background-color: #0000a8;
+  background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.45) 0, rgba(0, 0, 0, 0.45) 2px, transparent 2px, transparent 4px), repeating-linear-gradient(-45deg, rgba(40, 40, 220, 0.6) 0, rgba(40, 40, 220, 0.6) 2px, transparent 2px, transparent 6px); }
+.t-win9x .c-window { background: #c0c0c0; border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: inset -2px -2px 0 #808080; }
+.t-win9x .c-titlebar { background: #0000a8; color: #ffffff; padding: 3px 4px; font-size: 15px; }
+.t-win9x .c-close { background: #c0c0c0; color: #000000; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; padding: 0 5px; }
+.t-win9x .c-art { padding: 18px 4px 0 18px; }
+.t-win9x .c-headline { padding: 16px 18px 0 18px; }
+.t-win9x .c-page { padding: 10px 18px; }
+.t-win9x .c-page-title { font-size: 22px; }
+.t-win9x .c-window separator { background: #808080; min-height: 1px; border-bottom: 1px solid #ffffff; margin: 0 12px; }
+.t-win9x .c-tile { border-radius: 0; background: none; color: #000080; min-width: 26px; min-height: 26px; }
+.t-win9x .c-card { border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; background: #c0c0c0; margin: 0; }
+.t-win9x .c-head { background: #c0c0c0; color: #000000; padding: 4px 8px 0 8px; }
+.t-win9x .c-card.c-field { border: none; }
+.t-win9x .c-card.c-field .c-head { padding-left: 0; }
+.t-win9x .c-field .c-body { background: #ffffff; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; }
+window.t-win9x entry.c-entry { color: #000000; font-size: 16px; min-height: 32px; }
+window.t-win9x entry.c-entry image { color: #000000; }
+window.t-win9x .c-field .c-body > dropdown > button, window.t-win9x .c-field .c-body > spinbutton { min-height: 32px; color: #000000; }
+/* Wybór to wiersz z kwadracikiem, nie przycisk. */
+window.t-win9x button.c-choice { background: none; border: 1px solid transparent; border-radius: 0; box-shadow: none; padding: 4px 6px; color: #000000; }
+window.t-win9x button.c-choice:hover { border: 1px dotted #000000; }
+.t-win9x button.c-choice .c-box { min-width: 14px; min-height: 14px; -gtk-icon-size: 12px; padding: 1px; background: #ffffff; color: transparent; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; }
+.t-win9x button.c-choice:checked .c-box { color: #000000; }
+.t-win9x .c-mark { -gtk-icon-size: 1px; opacity: 0; }
+.t-win9x .c-format { border: 1px solid #000000; background: #ffffff; color: #000080; border-radius: 0; }
+window.t-win9x button.c-button, window.t-win9x .c-drop > button {
+  background: #c0c0c0; color: #000000; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; border-radius: 0; box-shadow: inset -1px -1px 0 #808080; padding: 4px 18px; min-height: 26px; }
+window.t-win9x button.c-button:active { border-color: #000000 #ffffff #ffffff #000000; box-shadow: inset 1px 1px 0 #808080; }
+window.t-win9x button.c-button.go { outline: 1px solid #000000; outline-offset: 0; }
+.t-win9x .c-part { background: #ffffff; border: 1px solid #808080; min-height: 14px; }
+.t-win9x .c-part.on { background: #000080; }
+.t-win9x .c-error, .t-win9x .c-badge-warn { color: #a00000; background: none; border: none; padding: 0; }
+.t-win9x .c-progress trough { background: #c0c0c0; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; min-height: 18px; }
+.t-win9x .c-progress progress { background: repeating-linear-gradient(90deg, #000080 0, #000080 10px, #c0c0c0 10px, #c0c0c0 12px); border-radius: 0; min-height: 18px; }
+.t-win9x .c-tip-title { font-size: 20px; }
+.t-win9x .c-preview { border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; }
+.t-win9x .c-chip { border: 1px solid #808080; }
+.t-win9x .c-log { background: #000000; color: #c0c0c0; }
+.t-win9x checkbutton check { background: #ffffff; color: #000000; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; }
+.t-win9x .c-games { background: #c0c0c0; color: #000000; border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4); }

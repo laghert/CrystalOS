@@ -1,0 +1,17 @@
+{
+    "logo": {
+        "type": "file-raw",
+        "source": "/usr/share/crystalos/fastfetch-logo.txt",
+        "width": 30,
+        "height": 16,
+        "padding": { "right": 3 }
+    },
+    "display": { "color": { "keys": "magenta", "title": "magenta" } },
+    "modules": [
+        "title", "separator",
+        { "type": "os", "format": "{pretty-name} {arch}" },
+        "host", "kernel", "uptime", "packages", "shell", "display",
+        { "type": "de", "key": "Pulpit" },
+        "wm", "terminal", "cpu", "gpu", "memory", "disk", "break", "colors"
+    ]
+}

@@ -95,18 +95,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crystal-installer"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "crystalos-core",
- "crystalos-ui",
- "gtk4",
- "libadwaita",
- "serde_json",
-]
-
-[[package]]
 name = "crystalos-core"
 version = "0.1.0"
 dependencies = [

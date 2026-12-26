@@ -26,7 +26,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: |
-          shellcheck -x test/vm.sh test/session.sh test/update.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/libexec/crystalos/broadcom-wl images/files/usr/libexec/crystalos/auto-update images/files/usr/libexec/crystalos/update-notify images/files/usr/libexec/crystalos/default-flatpaks images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
+          shellcheck -x test/vm.sh test/session.sh test/update.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/libexec/crystalos/layered images/files/usr/libexec/crystalos/broadcom-wl images/files/usr/libexec/crystalos/auto-update images/files/usr/libexec/crystalos/update-notify images/files/usr/libexec/crystalos/default-flatpaks images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
           test/session.sh
           test/update.sh
         env:
@@ -76,7 +76,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Kontener instalatora
-        run: sudo podman build --cap-add sys_admin --security-opt label=disable -f iso/Containerfile -t localhost/crystalos-installer .
+        env:
+          SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
+        run: |
+          sudo --preserve-env=SOURCES_TOKEN podman build --cap-add sys_admin --security-opt label=disable \
+            --secret id=github_token,env=SOURCES_TOKEN -f iso/Containerfile -t localhost/crystalos-installer .
       - name: ISO
         run: |
           mkdir -p output

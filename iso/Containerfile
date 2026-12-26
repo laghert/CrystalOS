@@ -1,13 +1,20 @@
 # Instalator CrystalOS: minimalne środowisko, które uruchamia tylko instalator.
 # TEST=1 dodaje konsolę szeregową i lustro rejestru. Nigdy nie publikuj takiego obrazu.
+# Budowanie: podman build --secret id=github_token,env=SOURCES_TOKEN -f iso/Containerfile .
 ARG FEDORA=45
 
 FROM registry.fedoraproject.org/fedora:${FEDORA} AS builder
-RUN dnf -y install --setopt=install_weak_deps=False cargo rust gcc gtk4-devel libadwaita-devel pkgconf-pkg-config
+RUN dnf -y install --setopt=install_weak_deps=False git-core cargo rust gcc gtk4-devel libadwaita-devel pkgconf-pkg-config
+# Instalator korzysta z Calcite i tapety z CrystalDE (repozytorium prywatne), w wersji z sources.lock.
+COPY images/sources.lock /tmp/sources.lock
+COPY images/build/fetch-sources.sh /ctx/
+RUN --mount=type=secret,id=github_token \
+    grep '^CrystalDE|' /tmp/sources.lock >/ctx/sources.lock && bash /ctx/fetch-sources.sh && ln -s /src/CrystalDE /CrystalDE
 COPY Cargo.toml Cargo.lock /src/
 COPY crates /src/crates
 COPY data /src/data
-RUN cd /src && cargo build --release --locked -p crystal-installer -p crystal-install-backend
+RUN cd /src && cargo build --release --locked -p crystal-install-backend && \
+    cd crates/installer && cargo test --release --locked && cargo build --release --locked
 
 # Sterownik Wi-Fi Broadcom „wl” dla jądra instalatora: bez niego na części laptopów nie ma sieci,
 # więc nie da się niczego pobrać.
@@ -15,13 +22,16 @@ FROM quay.io/fedora/fedora-bootc:${FEDORA} AS wl
 RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
     dnf -y install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
         https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm && \
-    dnf -y install --setopt=install_weak_deps=False akmod-wl kernel-devel-$kver && \
-    akmods --force --kernels $kver && \
+    if ! dnf -y install --setopt=install_weak_deps=False "kmod-wl-$kver"; then \
+        dnf -y install --setopt=install_weak_deps=False akmod-wl kernel-devel-$kver && \
+        akmods --force --kernels $kver; \
+    fi && \
     mkdir -p /out && cp "$(modinfo -k $kver -n wl)" /out/
 
 FROM quay.io/fedora/fedora-bootc:${FEDORA}
 ARG TEST=0
-COPY --from=builder /src/target/release/crystal-installer /src/target/release/crystal-install-backend /usr/bin/
+COPY --from=builder /src/crates/installer/target/release/crystal-installer /src/target/release/crystal-install-backend /usr/bin/
+COPY --from=builder /src/CrystalDE/assets/wallpaper-crystal-onyx.jpg /usr/share/crystalde/
 COPY iso/files /
 COPY --from=wl /out /tmp/wl
 RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \

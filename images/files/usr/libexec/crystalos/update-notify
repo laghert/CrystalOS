@@ -2,6 +2,15 @@
 # Powiadamia raz o każdej pobranej wersji, która czeka na restart.
 set -euo pipefail
 seen=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos/notified
+blocked=${CRYSTALOS_STATE:-/var/lib/crystalos}/update-blocked
+if [[ -f $blocked && $(cat "$blocked") != "$(cat "$seen-blocked" 2>/dev/null)" ]]; then
+    mkdir -p "$(dirname "$seen")"
+    cp "$blocked" "$seen-blocked"
+    choice=$(notify-send --app-name=Quartz --icon=dev.crystalos.Quartz --action=open="Pokaż" --wait \
+        "Aktualizacja systemu się nie udała" "Może ją blokować doinstalowany pakiet. Zobacz w Quartz.") || exit 0
+    [[ $choice != open ]] || exec quartz
+    exit 0
+fi
 version=$(rpm-ostree status --json | python3 -I -c '
 import json, sys
 for d in json.load(sys.stdin)["deployments"]:
