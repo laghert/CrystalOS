@@ -282,7 +282,6 @@ pub fn build(app: &adw::Application, live: bool) {
         cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
         cfg.disk = Disk::Auto { device: "/dev/vda".into(), passphrase: None, swap_gb: 4 };
     }
-    i18n::set(&env("CRYSTALOS_JEZYK").map_or_else(|| cfg.locale.clone(), |l| l));
     if let Some(locale) = env("CRYSTALOS_JEZYK").and_then(|j| pages::LOCALES.iter().find(|l| l.1.starts_with(&j)).filter(|_| !j.is_empty())) {
         cfg.locale = locale.1.into();
     }

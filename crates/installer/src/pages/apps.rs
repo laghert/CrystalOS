@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Filtr listy: kategoria i „tylko polecane”.
+type Filter = Rc<dyn Fn(Option<&str>, bool)>;
+
 /// Jedno zdanie o programie.
 fn about(id: &str) -> &'static str {
     match id {
@@ -94,7 +97,7 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
     let list = gtk::Grid::builder().row_spacing(12).column_spacing(12).column_homogeneous(true).build();
     let tiles = Rc::new(tiles);
     // Po filtrze kafle układane są od nowa, żeby nie zostały dziury.
-    let filter: Rc<dyn Fn(Option<&str>, bool)> = {
+    let filter: Filter = {
         let (list, tiles) = (list.clone(), tiles.clone());
         Rc::new(move |category, recommended| {
             while let Some(child) = list.first_child() {
