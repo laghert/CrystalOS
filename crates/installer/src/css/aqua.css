@@ -67,3 +67,16 @@ window.t-aqua button.c-button.go { background: linear-gradient(180deg, #ff9ddf, 
 .t-aqua .c-desk .c-verdict { color: #2a0f5c; text-shadow: none; }
 .t-aqua .c-hint { background: #fff3c4; border: 3px solid #2a0f5c; color: #2a0f5c; }
 .t-aqua .c-desk .c-more { color: #2a0f5c; }
+.t-aqua .c-tail { margin-top: -11px; }
+.t-aqua .c-bubble { margin-bottom: 7px; box-shadow: none; }
+/* Konto ma najwięcej pól: ciaśniej, żeby podgląd logowania zmieścił się w całości. */
+.t-aqua .c-account { border-spacing: 4px; }
+.t-aqua .c-account .c-head { padding: 2px 10px; }
+window.t-aqua .c-account entry.c-entry { min-height: 34px; font-size: 16px; }
+window.t-aqua .c-account button.c-choice { padding: 3px 14px; }
+.t-aqua .c-account .c-card, window.t-aqua .c-account button.c-choice { margin-bottom: 3px; box-shadow: 0 3px 0 rgba(42, 15, 92, 0.6); }
+.t-aqua .c-account .c-preview { box-shadow: none; }
+.t-aqua .c-head { padding: 2px 10px; }
+.t-aqua .c-head .c-tile { min-width: 16px; min-height: 16px; border-width: 2px; }
+.t-aqua .c-desk .c-headline { margin-top: 10px; padding: 4px 20px; }
+.t-aqua .c-account .c-preview { border-width: 3px; }

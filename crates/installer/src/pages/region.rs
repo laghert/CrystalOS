@@ -11,19 +11,24 @@ const GREETINGS: [(&str, &str); 4] = [("Cześć!", "Super, mówimy po polsku."),
 
 const COLOURS: [&str; 4] = ["blue", "teal", "indigo", "purple"];
 
+/// Skróty zamiast flag: flaga to państwo, a nie język.
+const CODES: [&str; 4] = ["PL", "EN", "DE", "UA"];
+
 pub(super) fn region(ui: &Rc<Ui>) -> gtk::Box {
     let body = column(12);
     let mut first: Option<gtk::ToggleButton> = None;
     let mut tiles = Vec::new();
     for (i, ((name, locale), (hello, reply))) in LOCALES.into_iter().zip(GREETINGS).enumerate() {
         let u = ui.clone();
-        let tile = choice("preferences-desktop-locale-symbolic", COLOURS[i], hello, name, i == 0, first.as_ref(), move |on| {
+        let code = badge(CODES[i], COLOURS[i]);
+        let tile = choice_with(&code, hello, name, i == 0, first.as_ref(), move |on| {
             if on {
                 u.cfg.borrow_mut().locale = locale.into();
                 say(&u, Mood::Happy, reply);
             }
         });
         tile.add_css_class("c-lang");
+        tile.update_property(&[gtk::accessible::Property::Label(name)]);
         first.get_or_insert_with(|| tile.clone());
         tiles.push(tile.upcast());
     }

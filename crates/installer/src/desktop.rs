@@ -38,6 +38,7 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
             let frame = gtk::Box::builder().css_classes(["c-preview"]).overflow(gtk::Overflow::Hidden).build();
             frame.append(&picture(&d.id));
             view.append(&frame);
+            view.append(&label("Schematyczny podgląd", "c-note"));
             for point in points {
                 view.append(&label(&format!("•  {point}"), "c-subtitle"));
             }
@@ -56,6 +57,7 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
             stack.set_visible_child_name(&id);
             u.cfg.borrow_mut().desktop = id.clone();
             refresh_size(&u);
+            crate::ui::refresh_next(&u);
             if PUBLISHED.contains(&id.as_str()) {
                 say(&u, Mood::Happy, &format!("{name}? Dobry wybór!"));
             } else {

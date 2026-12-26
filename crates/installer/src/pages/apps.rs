@@ -57,16 +57,16 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
             });
         })
     };
-    body.append(&count);
     let mut categories: Vec<&str> = Vec::new();
     for a in &ui.catalog.app {
         if !categories.contains(&a.category.as_str()) {
             categories.push(&a.category);
         }
     }
-    let mut tiles = Vec::new();
-    for cat in categories {
-        for a in ui.catalog.app.iter().filter(|a| a.category == cat) {
+    // Kafel, jego kategoria i czy jest polecany.
+    let mut tiles: Vec<(gtk::ToggleButton, String, bool)> = Vec::new();
+    for cat in &categories {
+        for a in ui.catalog.app.iter().filter(|a| a.category == *cat) {
             let mut note = format!("{}\n{cat}  •  {}", about(&a.id), human(a.download));
             if a.recommended {
                 note = format!("{note}  •  ★ Polecane");
@@ -84,10 +84,59 @@ pub(super) fn apps(ui: &Rc<Ui>) -> gtk::Box {
             if let Some(extra) = &a.note {
                 tile.set_tooltip_text(Some(extra));
             }
-            tiles.push(tile.upcast());
+            tile.set_vexpand(false);
+            tile.set_size_request(-1, 68);
+            tiles.push((tile, a.category.clone(), a.recommended));
         }
     }
     recount();
-    body.append(&grid(2, tiles));
+
+    let list = gtk::Grid::builder().row_spacing(12).column_spacing(12).column_homogeneous(true).build();
+    let tiles = Rc::new(tiles);
+    // Po filtrze kafle układane są od nowa, żeby nie zostały dziury.
+    let filter: Rc<dyn Fn(Option<&str>, bool)> = {
+        let (list, tiles) = (list.clone(), tiles.clone());
+        Rc::new(move |category, recommended| {
+            while let Some(child) = list.first_child() {
+                list.remove(&child);
+            }
+            let shown = tiles.iter().filter(|t| category.is_none_or(|c| t.1 == c) && (!recommended || t.2));
+            for (i, (tile, ..)) in shown.enumerate() {
+                list.attach(tile, (i % 2) as i32, (i / 2) as i32, 1, 1);
+            }
+        })
+    };
+    let pills = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(6).row_spacing(6).max_children_per_line(8).hexpand(true).build();
+    let mut first: Option<gtk::ToggleButton> = None;
+    let kinds = [("Wszystkie".to_string(), None, false), ("Polecane".to_string(), None, true)];
+    for (text, category, recommended) in kinds.into_iter().chain(categories.iter().map(|c| (c.to_string(), Some(c.to_string()), false))) {
+        let pill = gtk::ToggleButton::builder().label(&text).css_classes(["c-pill"]).active(first.is_none()).build();
+        pill.set_group(first.as_ref());
+        first.get_or_insert_with(|| pill.clone());
+        let filter = filter.clone();
+        pill.connect_toggled(move |b| {
+            if b.is_active() {
+                filter(category.as_deref(), recommended);
+            }
+        });
+        pills.append(&gtk::FlowBoxChild::builder().child(&pill).focusable(false).build());
+    }
+    filter(None, false);
+    let mark = gtk::Button::builder().label("Zaznacz polecane").css_classes(["c-button"]).valign(gtk::Align::Center).build();
+    let t = tiles.clone();
+    mark.connect_clicked(move |_| {
+        for (tile, _, recommended) in t.iter() {
+            if *recommended {
+                tile.set_active(true);
+            }
+        }
+    });
+    let top = row(10);
+    count.set_hexpand(true);
+    top.append(&count);
+    top.append(&mark);
+    body.append(&pills);
+    body.append(&top);
+    body.append(&list);
     body
 }

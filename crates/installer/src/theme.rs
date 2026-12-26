@@ -17,18 +17,13 @@ pub enum Theme {
 }
 
 impl Theme {
-    const ALL: [(Theme, &str, &str); 4] = [(Theme::Crystal, "crystal", "Crystal"), (Theme::Aqua, "akwarium", "Akwarium"), (Theme::Win9x, "win9x", "Retro 98"), (Theme::Xp, "xp", "Retro XP")];
+    pub const ALL: [(Theme, &str, &str); 4] = [(Theme::Crystal, "crystal", "Crystal"), (Theme::Aqua, "akwarium", "Akwarium"), (Theme::Win9x, "win9x", "Retro 98"), (Theme::Xp, "xp", "Retro XP")];
 
     pub fn parse(name: &str) -> Option<Theme> {
         Self::ALL.iter().find(|t| t.1 == name).map(|t| t.0)
     }
 
-    pub fn next(self) -> Theme {
-        let at = Self::ALL.iter().position(|t| t.0 == self).unwrap_or(0);
-        Self::ALL[(at + 1) % Self::ALL.len()].0
-    }
-
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|t| t.0 == self).map_or("", |t| t.2)
     }
 
@@ -51,8 +46,8 @@ fn free(widget: &impl IsA<gtk::Widget>) {
 
 pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     ui.theme.set(theme);
-    ui.themes.set_label(&format!("Motyw: {}", theme.name()));
-    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.hint_box.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref(), ui.eta.upcast_ref(), ui.side_step.upcast_ref(), ui.side_bar.upcast_ref()] {
+    ui.themes.set_tooltip_text(Some(&format!("Motyw: {}", theme.name())));
+    for w in [ui.title.upcast_ref::<gtk::Widget>(), ui.subtitle.upcast_ref(), ui.bubble.upcast_ref(), ui.zywy.upcast_ref(), ui.stack.upcast_ref(), ui.hint_box.upcast_ref(), ui.tail.upcast_ref(), ui.delta.upcast_ref(), ui.error.upcast_ref(), ui.themes.upcast_ref(), ui.back.upcast_ref(), ui.size.upcast_ref(), ui.next.upcast_ref(), ui.eta.upcast_ref(), ui.side_step.upcast_ref(), ui.side_bar.upcast_ref()] {
         free(w);
     }
     for w in ui.steps.iter().chain(&ui.dots) {
@@ -76,9 +71,8 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     shell.set_hexpand(true);
     shell.set_vexpand(true);
     ui.shell.append(&shell);
-    // Oryginał z 1998 nie miał dużych obrazków; pozostałe motywy je mają.
-    ui.disk_art.set_visible(theme != Theme::Win9x);
     ui.disk_art.queue_draw();
+    ui.tail.queue_draw();
     crate::ui::mark_phases(ui);
     crate::ui::relabel(ui);
     // Po przełożeniu przycisku Enter nadal ma znaczyć „Dalej”.
@@ -148,6 +142,7 @@ fn rail(ui: &Ui, width: i32) -> gtk::Box {
     ui.bubble.set_halign(gtk::Align::Center);
     ui.bubble.set_margin_top(0);
     side.append(&ui.bubble);
+    side.append(&ui.tail);
     side.append(&ui.zywy);
     side
 }
@@ -168,7 +163,7 @@ fn content(ui: &Ui) -> gtk::Box {
 
 /// Ciemne szkło na rozmytej tapecie, jak w Ustawieniach CrystalDE.
 fn crystal(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Smooth, 220, 196, None);
+    ui.zywy.set_look(Style::Smooth, 220, 182, None);
     let background = gtk::Picture::new();
     background.add_css_class("c-wallpaper");
     background.set_paintable(wallpaper().as_ref());
@@ -212,6 +207,9 @@ fn aqua(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     brand.set_margin_bottom(12);
     side.prepend(&brand);
     if let Some(d) = dry(ui) {
+        d.set_margin_start(6);
+        d.set_margin_top(8);
+        d.set_margin_bottom(6);
         side.append(&d);
     }
     let main = content(ui);
@@ -224,7 +222,7 @@ fn aqua(ui: &Ui) -> (gtk::Widget, gtk::Box) {
 
 /// Lista etapów jak w dawnych instalatorach: kilka faz zamiast dziewięciu ekranów.
 /// Każda faza to (napis, ikona, od, do) w skali „numer strony + postęp instalacji”.
-fn phases(ui: &Ui, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
+fn phases(ui: &Rc<Ui>, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
     let column_of = column(10);
     for &(text, icon, from, to) in list {
         let line = row(10);
@@ -237,6 +235,7 @@ fn phases(ui: &Ui, list: &[(&str, &str, f64, f64)]) -> gtk::Box {
         let words = label(text, "c-phase-name");
         words.set_max_width_chars(16);
         line.append(&words);
+        crate::ui::jump_on_click(ui, &line, from as usize);
         column_of.append(&line);
         ui.phases.borrow_mut().push((line, from, to));
     }
@@ -269,7 +268,7 @@ macro_rules! win98 {
 }
 
 /// Układ z roku 1998: czarny pasek etapów, niebieski deseń i małe szare okno pośrodku.
-fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
+fn win9x(ui: &Rc<Ui>) -> (gtk::Widget, gtk::Box) {
     ui.zywy.set_look(Style::Pixel, 130, 122, Some("CrystalPixel"));
     let header = row(10);
     header.add_css_class("c-header");
@@ -297,6 +296,7 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
         let words = label(text, "c-phase-name");
         words.set_max_width_chars(20);
         line.append(&words);
+        crate::ui::jump_on_click(ui, &line, from as usize);
         list.append(&line);
         ui.phases.borrow_mut().push((line, from, to));
     }
@@ -368,6 +368,7 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     if let Some(d) = dry(ui) {
         under.append(&d);
     }
+    under.append(&ui.delta);
     under.append(&ui.size);
     desk.append(&under);
     let middle = row(0);
@@ -382,7 +383,7 @@ fn win9x(ui: &Ui) -> (gtk::Widget, gtk::Box) {
 
 /// Układ z roku 2001: granatowe pasy, lista faz z kulkami, czas i zielony pasek po lewej.
 /// W czasie instalacji po prawej zostaje sam biały tekst, tak jak w pierwowzorze.
-fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
+fn xp(ui: &Rc<Ui>) -> (gtk::Widget, gtk::Box) {
     ui.zywy.set_look(Style::Solid, 190, 172, Some("Open Sans"));
     let top = row(10);
     top.add_css_class("c-header");
@@ -424,6 +425,7 @@ fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     ui.bubble.set_halign(gtk::Align::Center);
     ui.bubble.set_margin_top(0);
     side.append(&ui.bubble);
+    side.append(&ui.tail);
     side.append(&ui.zywy);
 
     let dialog = column(0);
@@ -469,6 +471,7 @@ fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     let spacer = row(0);
     spacer.set_hexpand(true);
     footer.append(&spacer);
+    footer.append(&ui.delta);
     footer.append(&ui.size);
     let dots = row(8);
     dots.set_valign(gtk::Align::Center);
@@ -483,70 +486,7 @@ fn xp(ui: &Ui) -> (gtk::Widget, gtk::Box) {
     (flat("c-wallpaper"), shell)
 }
 
-/// Tapeta CrystalDE, rozmyta jak na ekranie blokady. Bez niej zostaje ciemne tło.
+/// Tapeta CrystalDE rozmyta zawczasu: liczenie rozmycia przy starcie opóźniało pierwszą klatkę.
 fn wallpaper() -> Option<gdk::Texture> {
-    thread_local!(static CACHE: std::cell::OnceCell<Option<gdk::Texture>> = const { std::cell::OnceCell::new() });
-    CACHE.with(|c| c.get_or_init(load_wallpaper).clone())
-}
-
-fn load_wallpaper() -> Option<gdk::Texture> {
-    let name = "wallpaper-crystal-onyx.jpg";
-    let paths = [format!("/usr/share/crystalde/{name}"), format!("{}/../../../CrystalDE/assets/{name}", env!("CARGO_MANIFEST_DIR"))];
-    let path = paths.iter().find(|p| std::path::Path::new(p).exists())?;
-    // Czytnik JPEG wbudowany w GTK: gdk-pixbuf idzie przez osobny program, który w instalatorze zawodził.
-    let full = gdk::Texture::from_filename(path).inspect_err(|e| eprintln!("tapeta {path}: {e}")).ok()?;
-    let (fw, fh) = (full.width() as usize, full.height() as usize);
-    let mut pixels = vec![0u8; fw * fh * 4];
-    full.download(&mut pixels, fw * 4);
-    let (data, w, h) = shrink(&pixels, fw, fh, 480);
-    let mut data = data;
-    let stride = w * 4;
-    for _ in 0..3 {
-        blur(&mut data, w, h, 4, stride, 4, 3);
-        blur(&mut data, h, w, stride, 4, 4, 3);
-    }
-    Some(gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::B8g8r8a8Premultiplied, &glib::Bytes::from_owned(data), stride).upcast())
-}
-
-/// Zmniejsza obraz czterobajtowych pikseli do szerokości około `width`, uśredniając kwadraty.
-fn shrink(pixels: &[u8], w: usize, h: usize, width: usize) -> (Vec<u8>, usize, usize) {
-    let step = (w / width).max(1);
-    let (nw, nh) = (w / step, h / step);
-    let mut out = vec![0u8; nw * nh * 4];
-    for y in 0..nh {
-        for x in 0..nw {
-            for c in 0..4 {
-                let sum: u32 = (0..step).flat_map(|dy| (0..step).map(move |dx| (dy, dx))).map(|(dy, dx)| u32::from(pixels[((y * step + dy) * w + x * step + dx) * 4 + c])).sum();
-                out[(y * nw + x) * 4 + c] = (sum / (step * step) as u32) as u8;
-            }
-        }
-    }
-    (out, nw, nh)
-}
-
-/// Rozmycie pudełkowe wzdłuż jednej osi: `step` to odstęp między pikselami linii, `line` między liniami.
-fn blur(data: &mut [u8], len: usize, lines: usize, step: usize, line: usize, channels: usize, radius: usize) {
-    let mut copy = vec![0u8; len];
-    for l in 0..lines {
-        for c in 0..channels {
-            let at = |i: usize| l * line + i * step + c;
-            for (i, v) in copy.iter_mut().enumerate() {
-                *v = data[at(i)];
-            }
-            for i in 0..len {
-                let slice = &copy[i.saturating_sub(radius)..(i + radius + 1).min(len)];
-                data[at(i)] = (slice.iter().map(|&v| u32::from(v)).sum::<u32>() / slice.len() as u32) as u8;
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn shrinking_averages_the_pixels() {
-        let pixels = [[0u8; 4], [100; 4], [200; 4], [100; 4]].concat();
-        let (out, w, h) = super::shrink(&pixels, 2, 2, 1);
-        assert_eq!((out, w, h), (vec![100; 4], 1, 1));
-    }
+    gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../assets/tapeta.jpg"))).inspect_err(|e| eprintln!("tapeta: {e}")).ok()
 }

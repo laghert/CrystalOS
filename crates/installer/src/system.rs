@@ -149,6 +149,10 @@ pub fn wifi_list() -> Vec<Wifi> {
     out
 }
 
+pub fn has_wifi() -> bool {
+    output(&["nmcli", "-t", "-f", "TYPE", "device"]).lines().any(|l| l == "wifi")
+}
+
 pub fn online() -> bool {
     output(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).trim() == "full"
 }

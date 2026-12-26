@@ -19,10 +19,13 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     inside.add_css_class("c-pad");
     inside.set_vexpand(true);
     if let Some(head) = networks.first_child().and_downcast::<gtk::Box>() {
+        if let Some(name) = head.last_child().and_downcast::<gtk::Label>() {
+            name.set_wrap(false);
+        }
         head.append(&refresh);
     }
     list.set_vexpand(true);
-    let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(90).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(100).overlay_scrolling(false).build();
     inside.append(&scroll);
     networks.set_vexpand(true);
     body.append(&networks);
@@ -53,16 +56,28 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
             }
             let found = system::wifi_list();
             if found.is_empty() {
-                let empty = column(6);
+                let (title, note) = if system::has_wifi() {
+                    ("Nie widać żadnych sieci Wi-Fi", "Podejdź bliżej routera albo użyj kabla.")
+                } else {
+                    ("Nie znaleziono karty Wi-Fi", "Podłącz komputer kablem do routera.")
+                };
+                let empty = column(3);
                 empty.set_valign(gtk::Align::Center);
                 empty.set_vexpand(true);
                 let icon = gtk::Image::from_icon_name("network-wireless-offline-symbolic");
-                icon.set_pixel_size(56);
+                icon.set_pixel_size(32);
                 empty.append(&icon);
-                for (text, class) in [("Nie widać żadnych sieci Wi-Fi", "c-title"), ("Jeśli masz kabel, nic więcej nie trzeba.", "c-note")] {
+                for (text, class) in [(title, "c-title"), (note, "c-note")] {
                     let l = label(text, class);
                     l.set_xalign(0.5);
+                    l.set_justify(gtk::Justification::Center);
                     empty.append(&l);
+                }
+                if online {
+                    let go = gtk::Button::builder().label("Mam internet, idę dalej").css_classes(["c-button"]).halign(gtk::Align::Center).build();
+                    let ui = ui.clone();
+                    go.connect_clicked(move |_| ui.next.emit_clicked());
+                    empty.append(&go);
                 }
                 list.append(&empty);
             }

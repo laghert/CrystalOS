@@ -25,6 +25,8 @@ shot() { # nazwa, polecenie...
     grim "$OUT/\$name.png"
     kill \$pid; wait \$pid
 }
+# Pierwsze uruchomienie w świeżym katalogu domowym buduje pamięć czcionek i trwa dłużej niż zrzut.
+"$BIN/crystal-installer" >>"$T/app.log" 2>&1 & sleep 6; kill \$!; wait \$!
 for motyw in $MOTYWY; do
     i=1
     for name in jezyk siec konto srodowisko sterowniki dysk aplikacje podsumowanie instalacja; do

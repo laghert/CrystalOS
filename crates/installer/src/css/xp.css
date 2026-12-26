@@ -85,3 +85,17 @@ window.t-xp button.c-button.go { box-shadow: inset 0 0 0 2px #9ab5ec; }
 .t-xp checkbutton.c-option:checked { background: #dce8ff; border-color: #0a52d8; box-shadow: inset 0 0 0 1px #0a52d8; }
 .t-xp .c-window .c-headline { background: linear-gradient(90deg, #ffffff 55%, #cfe0ff); }
 .t-xp .c-title { font-size: 15px; }
+.t-xp .c-tail { margin-top: -1px; }
+/* Ekran logowania w stylu Luny. */
+.t-xp .c-preview.c-login { background: linear-gradient(180deg, #00309c 0, #00309c 10px, #f7a44c 11px, #5a7edc 12px, #7b9ff0 100%); border-radius: 4px; }
+.t-xp .c-login picture { opacity: 0; }
+.t-xp .c-greeter { background: rgba(255, 255, 255, 0.16); border: 1px solid #ffffff; border-radius: 5px; padding: 6px 18px 6px 6px; }
+.t-xp .c-avatar { border-radius: 4px; border: 2px solid #ffd35c; background: linear-gradient(135deg, #ffa63d, #e0651a); }
+/* Czerwień na błękicie była nieczytelna. */
+.t-xp .c-window.bare .c-error { background: #ffffe1; color: #a00000; border: 1px solid #000000; border-radius: 6px; padding: 7px 12px; }
+.t-xp .c-dot { min-width: 10px; min-height: 10px; background: rgba(255, 255, 255, 0.35); border: 1px solid #ffffff; }
+.t-xp .c-dot.done { background: #52c73a; }
+.t-xp .c-dot.current { min-width: 22px; background: #8cf06a; }
+.t-xp .c-change, .t-xp .c-pill { background: linear-gradient(180deg, #ffffff, #d6d0c5); color: #000000; border: 1px solid #003c74; border-radius: 3px; }
+.t-xp .c-pill:checked { background: #c8d8f8; }
+.t-xp .c-tail { margin-top: -13px; }

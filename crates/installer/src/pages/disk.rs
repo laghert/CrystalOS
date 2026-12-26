@@ -166,12 +166,15 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     let sizes: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
     let (picture, redraw) = disk_picture(ui, &form);
     let warning = label("", "c-badge-warn");
+    let models: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
     let apply: Rc<dyn Fn()> = {
+        let models = models.clone();
         let (ui, form, sizes, redraw) = (ui.clone(), form.clone(), sizes.clone(), redraw.clone());
         let warning = warning.clone();
         Rc::new(move || {
             apply_disk(&ui, &form.borrow(), &sizes.borrow());
             let device = form.borrow().device.clone();
+            ui.disk_name.replace(models.borrow().iter().find(|m| m.0 == device).map(|m| m.1.clone()).unwrap_or_default());
             warning.set_label(&format!("⚠  Wszystko z dysku {device} zostanie skasowane. Sprawdź, czy to ten."));
             warning.set_visible(!device.is_empty());
             redraw();
@@ -406,6 +409,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     body.append(&ui.disk_steps);
 
     let reload: Rc<dyn Fn()> = {
+        let models = models.clone();
         let (disks_box, parts_drop, sizes, form, apply, ui) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone());
         let after = after.clone();
         Rc::new(move || {
@@ -416,6 +420,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
             }
             let parts = system::block_devices("part");
             *sizes.borrow_mut() = disks.iter().chain(&parts).map(|d| (d.path.clone(), d.size_mb)).collect();
+            *models.borrow_mut() = disks.iter().map(|d| (d.path.clone(), d.model.clone())).collect();
             after.set_visible(!disks.is_empty());
             while let Some(child) = disks_box.first_child() {
                 disks_box.remove(&child);

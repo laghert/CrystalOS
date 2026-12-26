@@ -52,5 +52,5 @@ fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::Widget {
     child.add_css_class("c-page");
     child.set_valign(gtk::Align::Fill);
     child.set_vexpand(true);
-    gtk::ScrolledWindow::builder().child(child).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build().upcast()
+    gtk::ScrolledWindow::builder().child(child).overlay_scrolling(false).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build().upcast()
 }

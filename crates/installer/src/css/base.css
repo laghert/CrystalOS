@@ -79,3 +79,13 @@ checkbutton.c-option { padding: 12px 18px; border-radius: 16px; }
 button.c-thumb { padding: 0; min-height: 40px; border-radius: 8px; border: 2px solid transparent; opacity: 0.55; }
 button.c-thumb:hover { opacity: 0.85; }
 button.c-thumb:checked { opacity: 1; border-color: #3b8cff; }
+/* Więcej treści pod spodem: cień u dołu przewijanej listy. */
+window.crystal-installer scrolledwindow > undershoot.bottom { background: linear-gradient(to top, rgba(0, 0, 0, 0.30), transparent 26px); }
+.c-pill { min-height: 0; padding: 4px 12px; border-radius: 99px; font-size: 13px; }
+.c-change { min-height: 0; padding: 1px 10px; font-size: 12px; font-weight: 700; }
+.c-danger { font-weight: 800; padding: 9px 14px; border-radius: 10px; background: #a3142f; color: #ffffff; }
+.c-delta { font-weight: 800; font-size: 13px; padding: 3px 9px; border-radius: 99px; background: #1f7a45; color: #ffffff; }
+.c-jump.done:hover { opacity: 0.75; }
+.c-tail { margin-top: -1px; }
+.c-format.indigo { background: #5856d6; }
+.c-themes > button { min-width: 0; min-height: 0; }

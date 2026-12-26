@@ -21,7 +21,9 @@ fn show_tip(ui: &Ui, n: usize) {
 fn progress(ui: &Ui, step: &str, fraction: f64, started: std::time::Instant) {
     for (label, bar) in [(&ui.step_label, &ui.bar), (&ui.side_step, &ui.side_bar)] {
         label.set_label(step);
+        label.set_visible(true);
         bar.set_fraction(fraction);
+        bar.set_visible(true);
     }
     let elapsed = started.elapsed().as_secs_f64();
     // Na samym początku nie ma z czego liczyć, więc nie zgadujemy.
@@ -84,14 +86,13 @@ pub fn install(ui: &Rc<Ui>) {
             log.scroll_to_mark(&buffer.create_mark(None, &buffer.end_iter(), false), 0.0, false, 0.0, 1.0);
         }
     };
-    let argv: Vec<String> = if ui.live {
-        ["sudo", "-n", "/usr/bin/crystal-install-backend", "--execute"].map(String::from).to_vec()
+    let rx = if ui.live {
+        let argv = ["sudo", "-n", "/usr/bin/crystal-install-backend", "--execute"].map(String::from);
+        let json = serde_json::to_string(&*ui.cfg.borrow()).expect("serializacja konfiguracji");
+        spawn(&argv, Some(json), &Cancel::default())
     } else {
-        let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("crystal-install-backend")));
-        vec![exe.filter(|p| p.exists()).map_or("crystal-install-backend".into(), |p| p.display().to_string())]
+        rehearse(ui)
     };
-    let json = serde_json::to_string(&*ui.cfg.borrow()).expect("serializacja konfiguracji");
-    let rx = spawn(&argv, Some(json), &Cancel::default());
     let ui = ui.clone();
     gtk::glib::spawn_future_local(async move {
         let mut failed: Option<String> = None;
@@ -142,6 +143,7 @@ pub fn install(ui: &Rc<Ui>) {
                         say(&ui, Mood::Error, "Coś poszło nie tak. Zajrzyj w szczegóły.");
                         let message = failed.take().unwrap_or_else(|| "Nie udało się uruchomić instalatora.".into());
                         progress(&ui, &format!("Instalacja przerwana: {message}"), 0.0, started);
+                        ui.eta.set_label("przerwano");
                         write(&message);
                         details.set_expanded(true);
                         set_error(&ui, &message);
@@ -154,6 +156,37 @@ pub fn install(ui: &Rc<Ui>) {
             }
         }
     });
+}
+
+/// Tryb na sucho: te same kroki co prawdziwa instalacja, ale tylko na ekranie.
+fn rehearse(ui: &Ui) -> async_channel::Receiver<Event> {
+    let (tx, rx) = async_channel::unbounded();
+    let plan = crystalos_core::plan::build(&ui.catalog, &ui.cfg.borrow(), &crystalos_core::plan::Options { source_image: None });
+    let steps = match plan {
+        Ok(steps) => steps,
+        Err(message) => {
+            let _ = tx.send_blocking(Event::Line(serde_json::json!({ "type": "error", "message": message }).to_string()));
+            let _ = tx.send_blocking(Event::Exit(false));
+            return rx;
+        }
+    };
+    let total: u32 = steps.iter().map(|s| s.weight).sum();
+    gtk::glib::spawn_future_local(async move {
+        let mut done = 0;
+        for step in steps {
+            let line = serde_json::json!({ "type": "step", "title": step.title, "fraction": f64::from(done) / f64::from(total) });
+            let _ = tx.send(Event::Line(line.to_string())).await;
+            for action in &step.actions {
+                let line = serde_json::json!({ "type": "log", "line": crystalos_core::plan::describe(action) });
+                let _ = tx.send(Event::Line(line.to_string())).await;
+            }
+            done += step.weight;
+            // Kroki trwają różnie długo, jak w prawdziwej instalacji; całość to około pół minuty.
+            gtk::glib::timeout_future(std::time::Duration::from_millis(u64::from(30_000 * step.weight / total))).await;
+        }
+        let _ = tx.send(Event::Exit(true)).await;
+    });
+    rx
 }
 
 trait Unparent {

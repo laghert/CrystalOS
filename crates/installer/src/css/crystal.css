@@ -51,3 +51,6 @@ window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
 .t-crystal .c-hint { background: #1b2a42; border: 1px solid rgba(74, 155, 255, 0.45); color: #d5e6ff; }
 .t-crystal .c-nav { border-top: 1px solid rgba(255, 255, 255, 0.10); background: #181a20; }
 .t-crystal .c-headline { margin-top: 10px; padding: 9px 18px; }
+.t-crystal .c-error { color: #ffc2c2; background: rgba(224, 72, 90, 0.22); border: 1px solid rgba(255, 143, 143, 0.45); border-radius: 10px; padding: 7px 12px; margin-bottom: 4px; }
+.t-crystal .c-side { padding: 8px 12px; }
+.t-crystal .c-tail { margin-top: -1px; min-height: 8px; }

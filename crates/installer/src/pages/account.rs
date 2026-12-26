@@ -35,6 +35,7 @@ pub(super) fn peek(ui: &Ui, shown: bool) {
 pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let user = ui.cfg.borrow().user.clone();
     let body = column(10);
+    body.add_css_class("c-account");
 
     let full = entry(&user.full_name, "np. Ola Nowak");
     let login = entry(&user.name, "ola");
@@ -81,6 +82,10 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let (u1, u2) = (ui.clone(), ui.clone());
     let admin = choice("security-high-symbolic", "orange", "Administrator", "Może zmieniać system", user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v);
     let autologin = choice("system-shutdown-symbolic", "pink", "Bez logowania", "Start prosto na pulpit", user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v);
+    // Po włączeniu opis mówi, z czym to się wiąże.
+    if let Some(note) = autologin.child().and_downcast::<gtk::Box>().and_then(|b| b.observe_children().item(2)).and_downcast::<gtk::Box>().and_then(|t| t.last_child()).and_downcast::<gtk::Label>() {
+        autologin.connect_toggled(move |b| note.set_label(if b.is_active() { "Każdy przy komputerze zobaczy Twoje pliki" } else { "Start prosto na pulpit" }));
+    }
     admin.set_vexpand(false);
     autologin.set_vexpand(false);
     body.append(&grid(2, [admin.upcast(), autologin.upcast()]));
@@ -101,7 +106,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     names.append(&label("Tak przywita Cię ekran logowania", "c-greeter-note"));
     who.append(&initial);
     who.append(&names);
-    let greeter = gtk::Overlay::builder().child(&back).overflow(gtk::Overflow::Hidden).css_classes(["c-preview"]).vexpand(true).build();
+    let greeter = gtk::Overlay::builder().child(&back).overflow(gtk::Overflow::Hidden).css_classes(["c-preview", "c-login"]).vexpand(true).build();
     greeter.set_size_request(-1, 80);
     greeter.add_overlay(&who);
     body.append(&greeter);
@@ -127,7 +132,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
         } else if second.is_empty() {
             (STRENGTH[score].to_string(), "")
         } else if first == second {
-            (format!("{} ✓ pasują", STRENGTH[score]), "ok")
+            (format!("{} • ✓ pasują", STRENGTH[score]), "ok")
         } else {
             ("Hasła się różnią".to_string(), "bad")
         };
