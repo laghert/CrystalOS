@@ -1,0 +1,42 @@
+/* Retro 98: szare, wypukłe okno na niebieskim tle, pikselowa czcionka. */
+window.t-win9x { background: #000080; color: #000000; }
+window.t-win9x, window.t-win9x * { font-family: "CrystalPixel", "Liberation Sans", sans-serif; font-weight: normal; letter-spacing: 0; }
+.t-win9x .c-wallpaper { background: linear-gradient(180deg, #0a0a8c, #000050); }
+.t-win9x .c-side { background: linear-gradient(180deg, #1414a0, #000060); color: #ffffff; padding: 16px; border-right: 2px solid #ffffff; }
+.t-win9x .c-step { padding: 3px 0; color: #ffffff; font-size: 15px; }
+.t-win9x .c-step .c-tile { min-width: 12px; min-height: 12px; border-radius: 0; background: #c0c0c0; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; }
+.t-win9x .c-step .c-tile image { opacity: 0; -gtk-icon-size: 8px; }
+.t-win9x .c-step.done .c-tile { background: #00c000; }
+.t-win9x .c-step.current .c-tile { background: #ffff00; }
+.t-win9x .c-step.current { color: #ffff00; }
+.t-win9x .c-step .c-done { opacity: 0; }
+.t-win9x .c-bubble { background: #ffffe1; color: #000000; border: 1px solid #000000; border-radius: 0; padding: 8px 10px; font-size: 15px; }
+.t-win9x .c-desk { padding: 14px 22px 20px 22px; }
+.t-win9x .c-banner { color: #ffffff; font-size: 34px; font-style: italic; text-shadow: 3px 3px 0 #000000; }
+.t-win9x .c-dry { color: #ffff00; font-size: 13px; }
+.t-win9x .c-window { background: #c0c0c0; border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; }
+.t-win9x .c-titlebar { background: linear-gradient(90deg, #000080, #1084d0); color: #ffffff; padding: 3px 4px 3px 8px; font-size: 15px; }
+.t-win9x .c-close { background: #c0c0c0; color: #000000; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; padding: 0 5px; }
+.t-win9x .c-headline { padding: 12px 22px 4px 22px; }
+.t-win9x .c-page-title { font-size: 26px; }
+.t-win9x .c-tile { border-radius: 0; border: 2px solid; border-color: #ffffff #404040 #404040 #ffffff; }
+.t-win9x .c-card { border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; background: #c0c0c0; }
+.t-win9x .c-head { background: #808080; color: #ffffff; }
+.t-win9x .c-card.c-field:focus-within .c-head { background: #000080; }
+.t-win9x .c-field .c-body { background: #ffffff; }
+window.t-win9x entry.c-entry { color: #000000; font-size: 16px; }
+window.t-win9x entry.c-entry image { color: #000000; }
+window.t-win9x button.c-choice, window.t-win9x button.c-button, window.t-win9x .c-drop > button {
+  background: #c0c0c0; color: #000000; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; border-radius: 0; box-shadow: inset -1px -1px 0 #808080; padding: 6px 14px; }
+window.t-win9x button.c-choice:checked, window.t-win9x button.c-button:active { border-color: #000000 #ffffff #ffffff #000000; box-shadow: inset 1px 1px 0 #808080; background: #dcdcdc; }
+window.t-win9x button.c-button.go { outline: 1px solid #000000; outline-offset: -5px; }
+.t-win9x .c-mark { color: #000080; }
+.t-win9x .c-part { background: #ffffff; border: 1px solid #808080; min-height: 14px; }
+.t-win9x .c-part.on { background: #000080; }
+.t-win9x .c-error { color: #a00000; }
+.t-win9x .c-progress trough { background: #ffffff; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; }
+.t-win9x .c-progress progress { background: repeating-linear-gradient(90deg, #000080 0, #000080 10px, #ffffff 10px, #ffffff 12px); border-radius: 0; }
+.t-win9x .c-log { background: #000000; color: #c0c0c0; }
+.t-win9x checkbutton check { background: #ffffff; color: #000000; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; }
+.t-win9x .c-games { background: #c0c0c0; color: #000000; }
+.t-win9x .c-games { border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4); }

@@ -1,0 +1,40 @@
+/* Akwarium Aksela: grube obrysy, klockowe cienie, Nunito. */
+window.t-aqua { background: #35166e; color: #ffffff; }
+window.t-aqua, window.t-aqua * { font-family: "Nunito", "Adwaita Sans", sans-serif; }
+.t-aqua .c-header { padding: 16px 28px 4px 28px; }
+.t-aqua .c-badge, .t-aqua .c-dry { background: #2a0f5c; color: #ffd35c; border-radius: 99px; padding: 7px 16px; font-weight: 800; }
+.t-aqua .c-dot { min-width: 12px; min-height: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.35); border: 2px solid rgba(42, 15, 92, 0.5); transition: all 250ms ease; }
+.t-aqua .c-dot.done { background: #ff8fd0; }
+.t-aqua .c-dot.current { min-width: 34px; background: #ffd35c; }
+.t-aqua .c-headline { padding: 10px 22px 6px 22px; }
+.t-aqua .c-page-title { font-size: 34px; font-weight: 900; text-shadow: 0 3px 0 rgba(42, 15, 92, 0.55); }
+.t-aqua .c-subtitle { color: #eef0ff; font-weight: 700; }
+.t-aqua .c-section { text-shadow: 0 2px 0 rgba(42, 15, 92, 0.6); font-size: 16px; }
+.t-aqua .c-bubble { background: #ffffff; color: #2a0f5c; font-size: 19px; font-weight: 900; border-radius: 26px; padding: 14px 22px; border: 4px solid #2a0f5c; box-shadow: 0 7px 0 rgba(42, 15, 92, 0.45); margin-bottom: 7px; }
+.t-aqua .c-tile { border: 3px solid #2a0f5c; min-width: 30px; min-height: 30px; }
+.t-aqua .c-card { border: 4px solid #2a0f5c; border-radius: 24px; background: #ffffff; color: #2a0f5c; box-shadow: 0 7px 0 rgba(42, 15, 92, 0.6); margin-bottom: 7px; }
+.t-aqua .c-head { background: linear-gradient(90deg, #8e3fc4, #5d3bc4); color: #ffffff; font-weight: 900; border-bottom: 3px solid #2a0f5c; }
+.t-aqua .c-card.c-field:focus-within { box-shadow: 0 7px 0 #2a0f5c, 0 0 0 6px rgba(255, 159, 214, 0.7); }
+.t-aqua .c-field:focus-within .c-head { background: linear-gradient(90deg, #ff7ad3, #f23fc4); }
+window.t-aqua entry.c-entry { color: #2a0f5c; font-size: 19px; font-weight: 800; min-height: 46px; }
+window.t-aqua entry.c-entry placeholder { color: #a49cc8; }
+window.t-aqua entry.c-entry image { color: #8e3fc4; }
+window.t-aqua .c-field .c-body > dropdown > button, window.t-aqua .c-field .c-body > spinbutton { color: #2a0f5c; font-weight: 800; }
+window.t-aqua button.c-choice { border-radius: 22px; border: 4px solid #2a0f5c; background: #ffffff; color: #2a0f5c; padding: 9px 14px; box-shadow: 0 7px 0 #2a0f5c; margin-bottom: 7px; transition: all 100ms ease; }
+window.t-aqua button.c-choice:hover { margin-top: -2px; margin-bottom: 9px; box-shadow: 0 9px 0 #2a0f5c; }
+window.t-aqua button.c-choice:checked { background: linear-gradient(135deg, #fff1fa, #ffc7ea); }
+window.t-aqua button.c-choice.c-lang { min-height: 62px; }
+.t-aqua .c-title { font-weight: 900; }
+.t-aqua .c-part { min-height: 14px; border-radius: 5px 12px; background: rgba(42, 15, 92, 0.45); border: 3px solid #2a0f5c; transition: all 220ms ease; }
+.t-aqua .c-part.on { background: linear-gradient(135deg, #ffc7e8, #f257cf 55%, #8e3fc4); box-shadow: 0 0 12px rgba(255, 140, 220, 0.9); }
+.t-aqua .c-verdict.ok { color: #baff9e; } .t-aqua .c-verdict.bad { color: #ffd35c; }
+.t-aqua .c-error { background: #ffffff; color: #c0163c; border: 3px solid #2a0f5c; border-radius: 16px; padding: 6px 14px; font-weight: 900; }
+window.t-aqua button.c-button, window.t-aqua .c-drop > button { border-radius: 99px; padding: 8px 26px; font-weight: 900; font-size: 16px; background: #ffffff; color: #2a0f5c; border: 4px solid #2a0f5c; box-shadow: 0 6px 0 #2a0f5c; margin-bottom: 6px; }
+window.t-aqua button.c-button:active { margin-top: 5px; margin-bottom: 1px; box-shadow: 0 1px 0 #2a0f5c; }
+window.t-aqua button.c-button.go { background: linear-gradient(180deg, #ff9ddf, #f23fc4); color: #ffffff; }
+.t-aqua .c-size { background: rgba(42, 15, 92, 0.85); border-radius: 99px; padding: 7px 14px; }
+.t-aqua .c-confirm { font-weight: 800; }
+.t-aqua .c-progress progress { background: linear-gradient(90deg, #8e3fc4, #f257cf); border-radius: 99px; }
+.t-aqua .c-log { background: #1d0b45; color: #ffffff; }
+.t-aqua .c-games { background: #4a2a9c; }
+.t-aqua .c-games { border: 5px solid #2a0f5c; border-radius: 28px; box-shadow: 0 12px 0 rgba(20, 5, 50, 0.6); }

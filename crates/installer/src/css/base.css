@@ -1,0 +1,38 @@
+/* Wspólne dla motywów: rozmiary i układ. Kolory ustawiają arkusze motywów. */
+.c-tile { min-width: 28px; min-height: 28px; border-radius: 8px; color: #ffffff; }
+.c-tile image { -gtk-icon-size: 16px; }
+.c-tile.blue { background: #2f7fe0; } .c-tile.teal { background: #129490; } .c-tile.indigo { background: #5856d6; }
+.c-tile.purple { background: #8e44ad; } .c-tile.slate { background: #657089; } .c-tile.green { background: #258a4e; }
+.c-tile.pink { background: #c93b77; } .c-tile.orange { background: #c95f10; }
+.c-page { padding: 12px 22px; }
+.c-nav { padding: 10px 22px 14px 22px; }
+.c-card { margin: 0; }
+.c-head { padding: 6px 10px; }
+.c-head .c-tile { min-width: 20px; min-height: 20px; border-radius: 6px; }
+.c-head .c-tile image { -gtk-icon-size: 12px; }
+.c-pad { padding: 10px 14px; }
+.c-line { padding: 6px 14px; }
+.c-title { font-weight: 800; }
+.c-note { font-size: 12px; opacity: 0.72; }
+.c-section { font-weight: 800; margin-top: 6px; }
+.c-lang .c-title { font-size: 20px; }
+.c-mark { opacity: 0; }
+button.c-choice:checked .c-mark { opacity: 1; }
+.c-part { min-height: 7px; }
+.c-verdict { font-weight: 800; font-size: 13px; }
+window.crystal-installer entry.c-entry { min-height: 40px; padding: 0 12px; border: none; border-radius: 0; background: none; box-shadow: none; outline: none; font-size: 16px; }
+window.crystal-installer .c-field .c-body > dropdown > button,
+window.crystal-installer .c-field .c-body > spinbutton { min-height: 40px; border: none; border-radius: 0; background: none; box-shadow: none; }
+window.crystal-installer switch:checked { background: #3584e4; }
+.c-log { padding: 8px; }
+.c-progress trough, .c-progress progress { min-height: 14px; }
+.c-games { padding: 14px 18px; }
+.c-board button { padding: 0; min-width: 52px; min-height: 52px; border: none; border-radius: 0; box-shadow: none; margin: 0; font-size: 36px; font-weight: normal; text-shadow: none; }
+window .c-board button.light { background: #e9e4f7; } window .c-board button.dark { background: #8c7bc4; }
+window .c-board button.mark { background: #ffd35c; }
+window .c-board button.target { box-shadow: inset 0 0 0 4px #2fbf6c; }
+window .c-board button.white label { color: #ffffff; text-shadow: 0 0 2px #1a1038, 0 0 2px #1a1038, 0 1px 3px #1a1038; }
+window .c-board button.black label { color: #1a1038; }
+.c-mines button { padding: 0; min-width: 40px; min-height: 40px; border-radius: 6px; font-weight: 900; box-shadow: none; }
+window .c-mines button.closed { background: #8c7bc4; color: #ffffff; } window .c-mines button.open { background: #ebe8f5; color: #2a0f5c; }
+window .c-mines button.boom { background: #e0485a; color: #ffffff; }

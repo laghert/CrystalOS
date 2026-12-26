@@ -1,462 +1,73 @@
-use crate::aksel::Aksel;
+//! Zawartość dziewięciu ekranów.
+
 use crate::system;
-use crate::zywy::{Mood, Zywy};
+use crate::ui::{Ui, refresh_size, say, set_error, show};
+use crate::widgets::*;
+use crate::zywy::Mood;
 use adw::prelude::*;
-use crystalos_core::catalog::Catalog;
-use crystalos_core::config::{Disk, HomePartition, InstallConfig, User};
+use crystalos_core::config::{Disk, HomePartition};
 use crystalos_core::size::{estimate, human};
-use crystalos_ui::{Cancel, Event, TaskView, spawn};
+use crystalos_ui::{Cancel, Event, spawn};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-macro_rules! ikona {
-    ($name:literal) => {
-        icon(include_bytes!(concat!("../assets/ikony/", $name, ".png")))
-    };
-}
-
-const LOCALES: [(&str, &str); 4] = [("Polski", "pl_PL.UTF-8"), ("English", "en_US.UTF-8"), ("Deutsch", "de_DE.UTF-8"), ("Українська", "uk_UA.UTF-8")];
-const LAYOUTS: [(&str, &str); 4] = [("Polski (programisty)", "pl"), ("US", "us"), ("Niemiecki", "de"), ("Ukraiński", "ua")];
+pub const LOCALES: [(&str, &str); 4] = [("Polski", "pl_PL.UTF-8"), ("English", "en_US.UTF-8"), ("Deutsch", "de_DE.UTF-8"), ("Українська", "uk_UA.UTF-8")];
+pub const LAYOUTS: [(&str, &str); 4] = [("Polski (programisty)", "pl"), ("US", "us"), ("Niemiecki", "de"), ("Ukraiński", "ua")];
 const HOME_FS: [&str; 3] = ["btrfs", "ext4", "xfs"];
-
-/// Odświeżanie listy sieci, dostępne też dla okienka z hasłem.
-type SharedReload = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
-
-struct Ui {
-    live: bool,
-    catalog: Catalog,
-    cfg: RefCell<InstallConfig>,
-    size: gtk::Label,
-    error: gtk::Label,
-    stack: gtk::Stack,
-    title: gtk::Label,
-    subtitle: gtk::Label,
-    step: gtk::Label,
-    steps: Vec<gtk::Box>,
-    aksel: Aksel,
-    zywy: Zywy,
-    mascot: gtk::Stack,
-    bubble: gtk::Label,
-    back: gtk::Button,
-    next: gtk::Button,
-    page: Cell<usize>,
-    password2: gtk::Entry,
-    advanced: Cell<bool>,
-    confirm: gtk::CheckButton,
-    summary: gtk::Box,
-    disk_size_mb: Cell<u64>,
-}
-
-const PAGES: [(&str, &str, &str); 9] = [
-    ("W jakim języku rozmawiamy?", "Kliknij powitanie. Klawiaturę i strefę ustawisz niżej.", "Język i region"),
-    ("Sieć", "Instalator pobierze system z internetu.", "Sieć"),
-    ("Twoje konto", "Tym hasłem odblokujesz komputer.", "Konto"),
-    ("Pulpit", "Wygląd i sposób obsługi komputera.", "Pulpit"),
-    ("Sterowniki i zgodność", "Kodeki i sterowniki Wi-Fi są już w systemie.", "Sterowniki i zgodność"),
-    ("Dysk", "Gdzie zainstalować system.", "Dysk"),
-    ("Aplikacje", "Pliki, wideo, terminal i sklep z aplikacjami są już w systemie.", "Aplikacje"),
-    ("Podsumowanie", "Ostatnia chwila na zmiany. Po „Zainstaluj” dysk zostanie skasowany.", "Podsumowanie"),
-    ("Instalacja", "Możesz zostawić komputer. Nie wyłączaj go.", "Instalacja"),
-];
-
-fn refresh_size(ui: &Ui) {
-    let s = estimate(&ui.catalog, &ui.cfg.borrow());
-    ui.size.set_label(&format!("Pobranie ~{}  •  Na dysku ~{}", human(s.download), human(s.disk)));
-}
-
-fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    let clamp = adw::Clamp::builder()
-        .maximum_size(720)
-        .child(child)
-        .margin_top(8)
-        .margin_bottom(24)
-        .margin_start(24)
-        .margin_end(24)
-        .build();
-    gtk::ScrolledWindow::builder().child(&clamp).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build()
-}
-
-fn column() -> gtk::Box {
-    gtk::Box::new(gtk::Orientation::Vertical, 24)
-}
-
-fn group(title: &str, description: &str) -> adw::PreferencesGroup {
-    adw::PreferencesGroup::builder().title(title).description(description).build()
-}
-
-fn switch(g: &adw::PreferencesGroup, title: &str, subtitle: &str, value: bool, set: impl Fn(bool) + 'static) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).active(value).build();
-    row.connect_active_notify(move |r| set(r.is_active()));
-    g.add(&row);
-    row
-}
-
-fn combo(g: &adw::PreferencesGroup, title: &str, items: &[&str], selected: u32, set: impl Fn(usize) + 'static) -> adw::ComboRow {
-    let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(items)).build();
-    row.set_selected(selected);
-    row.connect_selected_notify(move |r| set(r.selected() as usize));
-    g.add(&row);
-    row
-}
-
-/// Wiersz z polem wyboru; `radio` łączy je w grupę jednokrotnego wyboru.
-fn check(g: &adw::PreferencesGroup, title: &str, subtitle: &str, value: bool, radio: Option<&gtk::CheckButton>, set: impl Fn(bool) + 'static) -> gtk::CheckButton {
-    let button = gtk::CheckButton::builder().active(value).valign(gtk::Align::Center).group_opt(radio).build();
-    let row = adw::ActionRow::builder().title(title).subtitle(subtitle).activatable_widget(&button).build();
-    row.add_prefix(&button);
-    button.connect_toggled(move |b| set(b.is_active()));
-    g.add(&row);
-    button
-}
-
-trait GroupOpt {
-    fn group_opt(self, group: Option<&gtk::CheckButton>) -> Self;
-}
-
-impl GroupOpt for gtk::builders::CheckButtonBuilder {
-    fn group_opt(self, group: Option<&gtk::CheckButton>) -> Self {
-        match group {
-            Some(g) => self.group(g),
-            None => self,
-        }
-    }
-}
-
-fn mb(download: u64, disk: u64) -> String {
-    if download == 0 && disk == 0 {
-        return "nic do pobrania".into();
-    }
-    format!("+{} do pobrania, +{} na dysku", human(download), human(disk))
-}
-
-pub fn build(app: &adw::Application, live: bool) {
-    let catalog = Catalog::builtin();
-    // Zrzuty ekranu i przeglądanie stron bez klikania; tylko „na sucho”.
-    let demo: Option<usize> = (!live).then(|| std::env::var("CRYSTALOS_PAGE").ok()?.parse().ok()).flatten();
-    let nvidia = system::has_nvidia();
-    let mut cfg = InstallConfig {
-        locale: LOCALES[0].1.into(),
-        keyboard: LAYOUTS[0].1.into(),
-        timezone: system::timezone(),
-        hostname: "crystal".into(),
-        user: User { name: String::new(), full_name: String::new(), password: String::new(), admin: true, autologin: false },
-        desktop: catalog.desktop[0].id.clone(),
-        nvidia,
-        compat: vec!["appimage".into()],
-        apps: catalog.app.iter().filter(|a| a.id == "firefox").map(|a| a.id.clone()).collect(),
-        disk: Disk::Auto { device: String::new(), passphrase: None, swap_gb: 4 },
-    };
-    if demo.is_some() {
-        cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
-        cfg.disk = Disk::Auto { device: "/dev/vda".into(), passphrase: None, swap_gb: 4 };
-        cfg.apps.push("spotify".into());
-    }
-    let ui = Rc::new(Ui {
-        live,
-        catalog,
-        cfg: RefCell::new(cfg),
-        size: gtk::Label::builder().css_classes(["dim-label"]).build(),
-        error: gtk::Label::builder().css_classes(["error"]).wrap(true).build(),
-        stack: gtk::Stack::builder().vexpand(true).build(),
-        title: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["crystal-title"]).build(),
-        subtitle: gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build(),
-        step: gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).build(),
-        steps: PAGES.iter().map(|p| dot(p.2)).collect(),
-        aksel: Aksel::new(),
-        zywy: Zywy::new(),
-        mascot: gtk::Stack::new(),
-        bubble: gtk::Label::builder().wrap(true).max_width_chars(26).justify(gtk::Justification::Center).halign(gtk::Align::Center).css_classes(["crystal-bubble"]).build(),
-        back: gtk::Button::with_label("Wstecz"),
-        next: gtk::Button::builder().label("Dalej").css_classes(["suggested-action"]).build(),
-        page: Cell::new(0),
-        password2: password_entry("Wpisz jeszcze raz", &ikona!("klodka-ok")),
-        advanced: Cell::new(false),
-        confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["crystal-danger"]).build(),
-        summary: column(),
-        disk_size_mb: Cell::new(0),
-    });
-
-    let pages: [gtk::Widget; 9] = [
-        page_region(&ui).upcast(),
-        page_network(&ui).upcast(),
-        page_account(&ui).upcast(),
-        page_desktop(&ui).upcast(),
-        page_extras(&ui, nvidia).upcast(),
-        page_disk(&ui).upcast(),
-        page_apps(&ui).upcast(),
-        page_summary(&ui).upcast(),
-        gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
-    ];
-    for (i, p) in pages.iter().enumerate() {
-        ui.stack.add_named(p, Some(&i.to_string()));
-    }
-
-    let header = gtk::Box::builder().spacing(14).css_classes(["crystal-header"]).build();
-    let logo = gtk::Picture::for_paintable(&gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(include_bytes!("../assets/logo.png"))).expect("wbudowany PNG"));
-    logo.set_can_shrink(true);
-    logo.set_size_request(153, 36);
-    logo.set_halign(gtk::Align::Start);
-    logo.set_alternative_text(Some("CrystalOS"));
-    let badge = gtk::Box::builder().css_classes(["crystal-badge"]).valign(gtk::Align::Center).build();
-    badge.append(&logo);
-    header.append(&badge);
-    let dots = gtk::Box::builder().spacing(7).hexpand(true).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
-    for d in &ui.steps {
-        dots.append(d);
-    }
-    header.append(&dots);
-    if !live {
-        header.append(&gtk::Label::builder().label("TRYB NA SUCHO").css_classes(["crystal-badge", "heading"]).valign(gtk::Align::Center).build());
-    }
-
-    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::End).margin_start(20).width_request(380).margin_bottom(20).build();
-    ui.aksel.set_size_request(380, 380);
-    ui.zywy.set_size_request(380, 420);
-    ui.mascot.add_named(&ui.aksel, Some("klatki"));
-    ui.mascot.add_named(&ui.zywy, Some("zywy"));
-    ui.mascot.set_transition_type(gtk::StackTransitionType::Crossfade);
-    side.append(&ui.bubble);
-    side.append(&ui.mascot);
-    let click = gtk::GestureClick::new();
-    let u = ui.clone();
-    click.connect_released(move |_, _, _, _| say(&u, "party", "Hihi! To łaskocze!"));
-    ui.aksel.add_controller(click);
-
-    let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    for l in [&ui.title, &ui.subtitle] {
-        head.append(l);
-    }
-    let head = adw::Clamp::builder().maximum_size(720).child(&head).margin_top(12).margin_bottom(14).margin_start(24).margin_end(24).build();
-    let nav = gtk::Box::builder().spacing(12).css_classes(["crystal-nav"]).build();
-    nav.append(&ui.back);
-    nav.append(&gtk::Box::builder().hexpand(true).build());
-    ui.size.add_css_class("crystal-size");
-    ui.size.set_valign(gtk::Align::Center);
-    nav.append(&ui.size);
-    nav.append(&ui.next);
-    let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    main.set_hexpand(true);
-    main.append(&head);
-    main.append(&ui.stack);
-    // Komunikat nad przyciskami ma całą szerokość także na małym ekranie.
-    ui.error.set_margin_start(24);
-    ui.error.set_margin_end(24);
-    main.append(&ui.error);
-    main.append(&nav);
-    let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    middle.set_vexpand(true);
-    middle.append(&side);
-    middle.append(&main);
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    root.append(&header);
-    root.append(&middle);
-    let stage = gtk::Overlay::new();
-    stage.set_child(Some(&crate::scena::Scena::new()));
-    stage.add_overlay(&crate::skala::Skala::new(&root));
-    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&stage).default_width(1024).default_height(720).width_request(360).height_request(300).css_classes(["crystal-installer"]).build();
-    // Mały ekran albo duże skalowanie: Aksel ustępuje miejsca formularzom.
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 900.0, adw::LengthUnit::Px));
-    narrow.add_setter(&side, "visible", Some(&false.to_value()));
-    win.add_breakpoint(narrow);
-    let keys = gtk::ShortcutController::new();
-    keys.set_scope(gtk::ShortcutScope::Global);
-    for (trigger, forward) in [("<Alt>Right", true), ("<Alt>Left", false)] {
-        let u = ui.clone();
-        keys.add_shortcut(gtk::Shortcut::new(
-            gtk::ShortcutTrigger::parse_string(trigger),
-            Some(gtk::CallbackAction::new(move |_, _| {
-                let button = if forward { &u.next } else { &u.back };
-                if button.is_visible() {
-                    button.emit_clicked();
-                }
-                gtk::glib::Propagation::Stop
-            })),
-        ));
-    }
-    win.add_controller(keys);
-    win.set_default_widget(Some(&ui.next));
-
-    let u = ui.clone();
-    ui.back.connect_clicked(move |_| show(&u, u.page.get().saturating_sub(1)));
-    let u = ui.clone();
-    ui.next.connect_clicked(move |_| advance(&u));
-
-    refresh_size(&ui);
-    let start = demo.unwrap_or(0).min(PAGES.len() - 1);
-    show(&ui, start);
-    win.fullscreen();
-    win.present();
-    if start == 8 {
-        install(&ui);
-    }
-}
-
-fn show(ui: &Rc<Ui>, page: usize) {
-    ui.page.set(page);
-    set_error(ui, "");
-    ui.stack.set_visible_child_name(&page.to_string());
-    let (title, subtitle, _) = PAGES[page];
-    ui.title.set_label(title);
-    ui.subtitle.set_label(subtitle);
-    ui.step.set_label(&format!("Krok {} z {}", page + 1, PAGES.len()));
-    for (i, dot) in ui.steps.iter().enumerate() {
-        dot.set_css_classes(match i.cmp(&page) {
-            std::cmp::Ordering::Less => &["crystal-dot", "done"],
-            std::cmp::Ordering::Equal => &["crystal-dot", "current"],
-            std::cmp::Ordering::Greater => &["crystal-dot"],
-        });
-    }
-    ui.mascot.set_visible_child_name(if page == 2 { "zywy" } else { "klatki" });
-    let (anim, text) = MOODS[page];
-    say(ui, anim, text);
-    if let Some(child) = ui.stack.visible_child() {
-        calcite::motion::fade_in(&child);
-    }
-    ui.back.set_visible(page > 0 && page < 8);
-    ui.next.set_visible(page < 8);
-    ui.next.set_label(if page == 7 { "Zainstaluj" } else { "Dalej" });
-    if page == 7 {
-        ui.confirm.set_active(false);
-        fill_summary(ui);
-        ui.confirm.grab_focus();
-    } else if let Some(child) = ui.stack.visible_child() {
-        // Klawiatura od razu trafia w pierwsze pole nowej strony.
-        // Bez czyszczenia GTK potrafi zacząć od poprzedniego fokusu i przeskoczyć pierwsze pole.
-        if let Some(root) = child.root() {
-            root.set_focus(None::<&gtk::Widget>);
-        }
-        child.child_focus(gtk::DirectionType::TabForward);
-    }
-}
-
-fn set_error(ui: &Ui, text: &str) {
-    ui.error.set_label(text);
-    ui.error.set_visible(!text.is_empty());
-}
-
-fn dot(name: &str) -> gtk::Box {
-    gtk::Box::builder().css_classes(["crystal-dot"]).valign(gtk::Align::Center).tooltip_text(name).build()
-}
-
-/// Co Aksel robi i mówi na kolejnych stronach.
-const MOODS: [(&str, &str); 9] = [
-    ("wave", "Cześć! Jestem Aksel.\nPomogę Ci się rozgościć."),
-    ("listen", "Nasłuchuję sieci…"),
-    ("badge", "Jak masz na imię?"),
-    ("think", "Który pulpit wybierasz?"),
-    ("think", "Sprawdzę, czy coś trzeba dołożyć."),
-    ("measure", "Zmierzę Twój dysk."),
-    ("party", "Co jeszcze zainstalować?"),
-    ("serious", "Przeczytaj uważnie, zanim zainstalujesz."),
-    ("fetch", "Pobieram pliki z serwera."),
-];
-
-/// Animacje „na chwilę” wracają do spokojnej pozy.
-fn say(ui: &Ui, anim: &str, text: &str) {
-    ui.aksel.play(anim, matches!(anim, "wave" | "party").then_some("idle"));
-    ui.zywy.set_mood(match anim {
-        "cover" => Mood::Cover,
-        "peek" => Mood::Peek,
-        "weak" => Mood::Weak,
-        "strong" => Mood::Strong,
-        "party" => Mood::Happy,
-        _ => Mood::Card,
-    });
-    ui.bubble.set_label(text);
-}
-
-fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
-    use crystalos_core::config as c;
-    let cfg = ui.cfg.borrow();
-    match page {
-        1 if ui.live && !system::online() => Err("Brak internetu. Połącz się z siecią, aby pobrać system.".into()),
-        2 => {
-            c::validate_username(&cfg.user.name)?;
-            c::validate_password(&cfg.user.password)?;
-            if ui.password2.text() != cfg.user.password.as_str() {
-                return Err("Hasła nie są takie same.".into());
-            }
-            c::validate_hostname(&cfg.hostname)
-        }
-        5 => {
-            cfg.validate(&ui.catalog).map_err(|e| {
-                if e.starts_with("Niepoprawne urządzenie") { "Wybierz dysk lub wszystkie wymagane partycje.".into() } else { e }
-            })?;
-            let need = estimate(&ui.catalog, &cfg).required_disk_mb(cfg.disk.swap_gb());
-            let have = ui.disk_size_mb.get();
-            if have < need {
-                return Err(format!("Za mało miejsca: potrzeba około {}, wybrane ma {}.", human(need), human(have)));
-            }
-            Ok(())
-        }
-        7 if !ui.confirm.is_active() => Err("Zaznacz potwierdzenie pod podsumowaniem.".into()),
-        7 => cfg.validate(&ui.catalog),
-        _ => Ok(()),
-    }
-}
-
-fn advance(ui: &Rc<Ui>) {
-    let page = ui.page.get();
-    if let Err(e) = check_page(ui, page) {
-        set_error(ui, &e);
-        return;
-    }
-    show(ui, page + 1);
-    if page == 7 {
-        install(ui);
-    }
-}
-
 /// Powitanie w każdym z języków i to, co Aksel mówi po wyborze.
 const GREETINGS: [(&str, &str); 4] = [("Cześć!", "Super, mówimy po polsku."), ("Hello!", "Great, English it is!"), ("Hallo!", "Prima, auf Deutsch!"), ("Привіт!", "Чудово, українською!")];
+const COLOURS: [&str; 8] = ["blue", "teal", "indigo", "purple", "green", "pink", "orange", "slate"];
 
-fn pill(items: &[&str], selected: u32, label: &str, set: impl Fn(usize) + 'static) -> gtk::DropDown {
-    let drop = gtk::DropDown::from_strings(items);
-    drop.set_selected(selected);
-    drop.add_css_class("crystal-pill");
-    drop.set_tooltip_text(Some(label));
-    drop.update_property(&[gtk::accessible::Property::Label(label)]);
-    drop.connect_selected_notify(move |d| set(d.selected() as usize));
-    drop
+type Reload = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+/// Sekcja podsumowania: tytuł, ikona, kolor, wiersze.
+type Section<'a> = (&'a str, &'a str, &'a str, Vec<(&'a str, String)>);
+
+pub fn all(ui: &Rc<Ui>) -> [gtk::Widget; 9] {
+    [
+        scrolled(&region(ui)),
+        scrolled(&network(ui)),
+        scrolled(&account(ui)),
+        scrolled(&desktop(ui)),
+        scrolled(&extras(ui)),
+        scrolled(&disk(ui)),
+        scrolled(&apps(ui)),
+        scrolled(&summary(ui)),
+        column(0).upcast(),
+    ]
 }
 
-fn page_region(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 26);
-    body.set_margin_start(8);
-    body.set_margin_end(24);
-    let grid = gtk::Grid::builder().row_spacing(18).column_spacing(18).column_homogeneous(true).build();
+fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    child.add_css_class("c-page");
+    child.set_valign(gtk::Align::Start);
+    gtk::ScrolledWindow::builder().child(child).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).build().upcast()
+}
+
+fn region(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(12);
     let mut first: Option<gtk::ToggleButton> = None;
+    let mut tiles = Vec::new();
     for (i, ((name, locale), (hello, reply))) in LOCALES.into_iter().zip(GREETINGS).enumerate() {
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        text.append(&gtk::Label::builder().label(hello).css_classes(["hello"]).build());
-        text.append(&gtk::Label::builder().label(name).css_classes(["name"]).build());
-        let tile = gtk::ToggleButton::builder().child(&text).css_classes(["crystal-lang", &format!("l{i}")]).build();
-        tile.set_group(first.as_ref());
-        if first.is_none() {
-            tile.set_active(true);
-            first = Some(tile.clone());
-        }
         let u = ui.clone();
-        tile.connect_toggled(move |t| {
-            if t.is_active() {
+        let tile = choice("preferences-desktop-locale-symbolic", COLOURS[i], hello, name, i == 0, first.as_ref(), move |on| {
+            if on {
                 u.cfg.borrow_mut().locale = locale.into();
-                say(&u, "party", reply);
+                say(&u, Mood::Happy, reply);
             }
         });
-        grid.attach(&tile, (i % 2) as i32, (i / 2) as i32, 1, 1);
+        tile.add_css_class("c-lang");
+        first.get_or_insert_with(|| tile.clone());
+        tiles.push(tile.upcast());
     }
-    body.append(&grid);
+    body.append(&grid(2, tiles));
 
-    let pills = gtk::Box::builder().spacing(14).homogeneous(true).build();
     let u = ui.clone();
-    pills.append(&pill(&LAYOUTS.map(|l| l.0), 0, "Układ klawiatury", move |i| u.cfg.borrow_mut().keyboard = LAYOUTS[i].1.into()));
-    let tz = ui.cfg.borrow().timezone.clone();
+    let keyboard = dropdown(&LAYOUTS.map(|l| l.0), 0, move |i| u.cfg.borrow_mut().keyboard = LAYOUTS[i].1.into());
     let zones = system::timezones();
     let names: Vec<&str> = zones.iter().map(String::as_str).collect();
-    let selected = zones.iter().position(|z| *z == tz).unwrap_or(0);
+    let selected = zones.iter().position(|z| *z == ui.cfg.borrow().timezone).unwrap_or(0);
     ui.cfg.borrow_mut().timezone = zones[selected].clone();
     let (u, list) = (ui.clone(), zones.clone());
-    let zone = pill(&names, selected as u32, "Strefa czasowa", move |i| {
+    let zone = dropdown(&names, selected as u32, move |i| {
         if let Some(z) = list.get(i) {
             u.cfg.borrow_mut().timezone = z.clone();
         }
@@ -464,63 +75,64 @@ fn page_region(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
     zone.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
     zone.set_enable_search(true);
     zone.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
-    pills.append(&zone);
-    body.append(&pills);
-    scrolled(&body)
+    body.append(&grid(2, [
+        field("Układ klawiatury", "input-keyboard-symbolic", "slate", &keyboard).upcast(),
+        field("Strefa czasowa", "preferences-system-time-symbolic", "orange", &zone).upcast(),
+    ]));
+    body
 }
 
-fn page_network(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
-    let status = adw::ActionRow::builder().title("Stan połączenia").build();
-    let top = group("", "Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy.");
-    top.add(&status);
-    let refresh = gtk::Button::with_label("Odśwież listę");
-    refresh.set_halign(gtk::Align::Start);
-    let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
+fn network(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
+    let status = label("", "c-title");
+    let (top, inside) = card("Stan połączenia", "network-wired-symbolic", "teal");
+    inside.append(&status);
+    inside.append(&label("Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy.", "c-note"));
+    inside.add_css_class("c-pad");
+    let list = column(8);
+    let refresh = gtk::Button::builder().label("Odśwież listę").css_classes(["c-button"]).halign(gtk::Align::Start).build();
     body.append(&top);
-    let empty = gtk::Label::builder().label("Nie widać żadnych sieci Wi-Fi.").css_classes(["dim-label"]).build();
     body.append(&list);
-    body.append(&empty);
     body.append(&refresh);
 
+    let again: Reload = Rc::default();
     let reload: Rc<dyn Fn()> = {
-        let (status, list, live) = (status.clone(), list.clone(), ui.live);
-        let weak_self: SharedReload = Rc::default();
-        let again = weak_self.clone();
-        let f: Rc<dyn Fn()> = Rc::new(move || {
-            status.set_subtitle(if system::online() { "Połączono z internetem" } else { "Brak połączenia" });
-            list.remove_all();
+        let (status, list, live, again, ui) = (status.clone(), list.clone(), ui.live, again.clone(), ui.clone());
+        Rc::new(move || {
+            let online = system::online();
+            status.set_label(if online { "Połączono z internetem" } else { "Brak połączenia" });
+            while let Some(child) = list.first_child() {
+                list.remove(&child);
+            }
             let found = system::wifi_list();
-            list.set_visible(!found.is_empty());
-            empty.set_visible(found.is_empty());
+            if found.is_empty() {
+                list.append(&label("Nie widać żadnych sieci Wi-Fi.", "c-subtitle"));
+            }
             for w in found {
-                let row = adw::ActionRow::builder()
-                    .title(gtk::glib::markup_escape_text(&w.ssid))
-                    .subtitle(format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" }))
-                    .activatable(true)
-                    .build();
-                let again = again.clone();
-                let status = status.clone();
-                row.connect_activated(move |row| {
+                let note = format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" });
+                let button = choice("network-wireless-symbolic", if w.active { "green" } else { "blue" }, &w.ssid, &note, w.active, None, |_| {});
+                let (again, status, ui) = (again.clone(), status.clone(), ui.clone());
+                button.connect_clicked(move |b| {
+                    b.set_active(w.active);
                     if !live {
-                        status.set_subtitle("Tryb na sucho: nie zmieniam połączeń");
+                        status.set_label("Tryb na sucho: nie zmieniam połączeń");
+                        say(&ui, Mood::Listen, "Na sucho tylko udaję, że łączę.");
                         return;
                     }
-                    connect_dialog(row, &w.ssid, w.secured, &status, again.borrow().clone());
+                    connect_dialog(b, &w.ssid, w.secured, &status, again.borrow().clone());
                 });
-                list.append(&row);
+                list.append(&button);
             }
-        });
-        *weak_self.borrow_mut() = Some(f.clone());
-        f
+        })
     };
+    again.replace(Some(reload.clone()));
     let r = reload.clone();
     refresh.connect_clicked(move |_| r());
     body.connect_map(move |_| reload());
-    scrolled(&body)
+    body
 }
 
-fn connect_dialog(parent: &adw::ActionRow, ssid: &str, secured: bool, status: &adw::ActionRow, reload: Option<Rc<dyn Fn()>>) {
+fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
     let password = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).visible(secured).build();
     let dialog = adw::AlertDialog::new(Some("Połączyć z siecią?"), Some(ssid));
     dialog.set_extra_child(Some(&password));
@@ -531,7 +143,7 @@ fn connect_dialog(parent: &adw::ActionRow, ssid: &str, secured: bool, status: &a
     }
     let (ssid, status) = (ssid.to_string(), status.clone());
     dialog.connect_response(Some("yes"), move |_, _| {
-        status.set_subtitle("Łączenie…");
+        status.set_label("Łączenie…");
         let mut argv: Vec<String> = ["nmcli", "--wait", "30"].map(String::from).to_vec();
         if secured {
             argv.push("--ask".into());
@@ -549,33 +161,13 @@ fn connect_dialog(parent: &adw::ActionRow, ssid: &str, secured: bool, status: &a
                         r();
                     }
                     if !ok {
-                        status.set_subtitle("Nie udało się połączyć. Sprawdź hasło.");
+                        status.set_label("Nie udało się połączyć. Sprawdź hasło.");
                     }
                 }
             }
         });
     });
     dialog.present(Some(parent));
-}
-
-/// Własne ikony w stylu instalatora (assets/ikony), wbudowane w program.
-fn icon(png: &'static [u8]) -> gtk::gdk::Texture {
-    gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(png)).expect("wbudowany PNG")
-}
-
-fn text_entry(text: &str, placeholder: &str, left: &gtk::gdk::Texture) -> gtk::Entry {
-    let entry = gtk::Entry::builder().text(text).placeholder_text(placeholder).hexpand(true).activates_default(true).css_classes(["crystal-field"]).build();
-    entry.set_icon_from_paintable(gtk::EntryIconPosition::Primary, Some(left));
-    entry
-}
-
-fn password_entry(placeholder: &str, left: &gtk::gdk::Texture) -> gtk::Entry {
-    let entry = text_entry("", placeholder, left);
-    entry.set_visibility(false);
-    entry.set_input_purpose(gtk::InputPurpose::Password);
-    entry.set_icon_from_paintable(gtk::EntryIconPosition::Secondary, Some(&ikona!("oko")));
-    entry.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, Some("Pokaż albo ukryj hasło"));
-    entry
 }
 
 /// Siła hasła w skali 0–5: długość i różnorodność znaków.
@@ -599,86 +191,71 @@ fn strength(password: &str) -> usize {
 
 const STRENGTH: [&str; 6] = ["", "Bardzo słabe", "Słabe", "Może być", "Mocne", "Jak kryształ!"];
 
-/// Pole w jednej karcie: kolorowy nagłówek zrośnięty z miejscem do pisania.
-fn field(title: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["crystal-card"]).overflow(gtk::Overflow::Hidden).build();
-    let label = gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-card-head"]).build();
-    label.set_mnemonic_widget(Some(control));
-    card.append(&label);
-    card.append(control);
-    card
+/// Aksel przy haśle: nie patrzy, a przy odsłoniętym zerka jednym okiem.
+fn peek(ui: &Ui, shown: bool) {
+    if shown {
+        say(ui, Mood::Peek, "No dobra, zerknę jednym okiem…");
+    } else {
+        say(ui, Mood::Cover, "Nie patrzę!");
+    }
 }
 
-/// Duży kafel włącz/wyłącz z ikoną i opisem.
-fn option_card(picture: &gtk::gdk::Texture, title: &str, note: &str, on: bool, set: impl Fn(bool) + 'static) -> gtk::ToggleButton {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    let symbol = gtk::Image::from_paintable(Some(picture));
-    symbol.set_pixel_size(40);
-    let texts = gtk::Box::new(gtk::Orientation::Vertical, 1);
-    texts.set_hexpand(true);
-    texts.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["crystal-option-title"]).build());
-    texts.append(&gtk::Label::builder().label(note).xalign(0.0).wrap(true).max_width_chars(20).css_classes(["crystal-option-note"]).build());
-    let state = gtk::Label::builder().label(if on { "TAK" } else { "NIE" }).css_classes(["crystal-option-state"]).valign(gtk::Align::Center).build();
-    row.append(&symbol);
-    row.append(&texts);
-    row.append(&state);
-    let button = gtk::ToggleButton::builder().child(&row).active(on).hexpand(true).css_classes(["crystal-option"]).build();
-    button.connect_toggled(move |b| {
-        state.set_label(if b.is_active() { "TAK" } else { "NIE" });
-        set(b.is_active());
-    });
-    button
-}
-
-fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
+fn account(ui: &Rc<Ui>) -> gtk::Box {
     let user = ui.cfg.borrow().user.clone();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 11);
-    body.set_margin_end(24);
-    body.set_margin_start(8);
+    let body = column(10);
 
-    let full = text_entry(&user.full_name, "np. Ola Nowak", &ikona!("osoba"));
-    full.add_css_class("big");
-    let login = text_entry(&user.name, "ola", &ikona!("osoba"));
-    let host = text_entry("crystal", "crystal", &ikona!("komputer"));
-    body.append(&field("Jak masz na imię?", &full));
-    let ids = gtk::Box::builder().spacing(14).homogeneous(true).build();
-    ids.append(&field("Nazwa do logowania", &login));
-    ids.append(&field("Nazwa komputera", &host));
-    body.append(&ids);
+    let full = entry(&user.full_name, "np. Ola Nowak");
+    let login = entry(&user.name, "ola");
+    let host = entry("crystal", "crystal");
+    body.append(&field("Jak masz na imię?", "avatar-default-symbolic", "indigo", &full));
+    body.append(&grid(2, [
+        field("Nazwa do logowania", "system-users-symbolic", "blue", &login).upcast(),
+        field("Nazwa komputera", "computer-symbolic", "slate", &host).upcast(),
+    ]));
 
-    let password = password_entry("Wymyśl hasło", &ikona!("klodka"));
+    let u = ui.clone();
+    let password = secret("Wymyśl hasło", move |shown| peek(&u, shown));
     password.set_text(&user.password);
     let again = ui.password2.clone();
     again.set_text(&user.password);
-    let pair = gtk::Box::builder().spacing(14).homogeneous(true).build();
-    pair.append(&field("Hasło", &password));
-    pair.append(&field("Powtórz hasło", &again));
-    body.append(&pair);
+    again.set_visibility(false);
+    again.set_input_purpose(gtk::InputPurpose::Password);
+    body.append(&grid(2, [
+        field("Hasło", "system-lock-screen-symbolic", "purple", &password).upcast(),
+        field("Powtórz hasło", "object-select-symbolic", "green", &again).upcast(),
+    ]));
 
-    // Pięć kryształów siły i jedno zdanie, co z hasłem.
-    let meter = gtk::Box::new(gtk::Orientation::Horizontal, 7);
-    let gems: Vec<gtk::Box> = (0..5).map(|_| gtk::Box::builder().css_classes(["crystal-gem"]).hexpand(true).build()).collect();
-    for gem in &gems {
-        meter.append(gem);
+    // Pięć części paska i jedno zdanie, co z hasłem.
+    let meter = row(5);
+    let parts: Vec<gtk::Box> = (0..5).map(|_| gtk::Box::builder().css_classes(["c-part"]).hexpand(true).valign(gtk::Align::Center).build()).collect();
+    for part in &parts {
+        meter.append(part);
     }
-    let verdict = gtk::Label::builder().width_chars(24).xalign(1.0).css_classes(["crystal-verdict"]).build();
+    let verdict = gtk::Label::builder().width_chars(22).xalign(1.0).css_classes(["c-verdict"]).build();
     meter.append(&verdict);
     body.append(&meter);
 
-    let options = gtk::Box::builder().spacing(14).homogeneous(true).build();
-    let u = ui.clone();
-    options.append(&option_card(&ikona!("korona"), "Administrator", "Może zmieniać system", user.admin, move |v| u.cfg.borrow_mut().user.admin = v));
-    let u = ui.clone();
-    options.append(&option_card(&ikona!("piorun"), "Bez logowania", "Start prosto na pulpit", user.autologin, move |v| u.cfg.borrow_mut().user.autologin = v));
-    body.append(&options);
+    let (u1, u2) = (ui.clone(), ui.clone());
+    body.append(&grid(2, [
+        choice("security-high-symbolic", "orange", "Administrator", "Może zmieniać system", user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v).upcast(),
+        choice("system-shutdown-symbolic", "pink", "Bez logowania", "Start prosto na pulpit", user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v).upcast(),
+    ]));
 
     let u = ui.clone();
     let (p, a) = (password.clone(), again.clone());
     let review: Rc<dyn Fn()> = Rc::new(move || {
         let (first, second) = (p.text(), a.text());
         let score = strength(&first);
-        for (i, gem) in gems.iter().enumerate() {
-            gem.set_css_classes(if i < score { &["crystal-gem", "on"] } else { &["crystal-gem"] });
+        for (i, part) in parts.iter().enumerate() {
+            part.set_css_classes(if i >= score {
+                &["c-part"]
+            } else if score <= 2 {
+                &["c-part", "on", "low"]
+            } else if score == 3 {
+                &["c-part", "on", "mid"]
+            } else {
+                &["c-part", "on", "high"]
+            });
         }
         let (words, class) = if first.is_empty() {
             (String::new(), "")
@@ -690,17 +267,16 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
             ("Hasła się różnią".to_string(), "bad")
         };
         verdict.set_label(&words);
-        verdict.set_css_classes(&["crystal-verdict", class]);
+        verdict.set_css_classes(&["c-verdict", class]);
         u.cfg.borrow_mut().user.password = first.into();
     });
     review();
 
-    let u = ui.clone();
-    let card = move |u: &Ui| {
+    let card = |u: &Ui| {
         let cfg = u.cfg.borrow();
         u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
     };
-    card(&u);
+    card(ui);
     // Nazwa konta podąża za imieniem, dopóki ktoś nie zmieni jej ręcznie.
     let suggested = RefCell::new(user.name.clone());
     let (u, login_field) = (ui.clone(), login.clone());
@@ -716,45 +292,44 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
     let u = ui.clone();
     login.connect_changed(move |f| {
         u.cfg.borrow_mut().user.name = f.text().into();
-        let cfg = u.cfg.borrow();
-        u.zywy.set_card(&cfg.user.full_name, &cfg.user.name);
+        card(&u);
     });
     let u = ui.clone();
     host.connect_changed(move |f| u.cfg.borrow_mut().hostname = f.text().into());
 
-    for entry in [&password, &again] {
-        // Oko w polu pokazuje hasło, a Aksel wtedy podgląda jednym okiem.
-        let u = ui.clone();
-        entry.connect_icon_press(move |e, _| {
-            let show = !gtk::prelude::EntryExt::is_visible(e);
-            e.set_visibility(show);
-            let eye = if show { ikona!("oko-zamkniete") } else { ikona!("oko") };
-            e.set_icon_from_paintable(gtk::EntryIconPosition::Secondary, Some(&eye));
-            if show {
-                say(&u, "peek", "No dobra, zerknę jednym okiem…");
-            } else {
-                say(&u, "cover", "Nie patrzę!");
-            }
-        });
-        let review = review.clone();
-        entry.connect_changed(move |_| review());
+    for field in [&full, &login, &host] {
         let focus = gtk::EventControllerFocus::new();
-        let (u, e) = (ui.clone(), entry.clone());
+        let u = ui.clone();
         focus.connect_enter(move |_| {
-            if gtk::prelude::EntryExt::is_visible(&e) {
-                say(&u, "peek", "No dobra, zerknę jednym okiem…");
-            } else {
-                say(&u, "cover", "Nie patrzę!");
+            if u.page.get() == 2 {
+                say(&u, Mood::Card, "Jak masz na imię?");
             }
         });
-        let (u, p) = (ui.clone(), password.clone());
-        focus.connect_leave(move |_| match strength(&p.text()) {
-            0 => say(&u, "badge", "Teraz hasło. Nie będę patrzył."),
-            1..=2 => say(&u, "weak", "Trochę słabe. Dłuższe będzie lepsze."),
-            3 => say(&u, "badge", "Może być. Cyfra albo znak pomoże."),
-            _ => say(&u, "strong", "Mocne jak kryształ!"),
+        field.add_controller(focus);
+    }
+    for field in [&password, &again] {
+        let (review, u, p) = (review.clone(), ui.clone(), password.clone());
+        field.connect_changed(move |e| {
+            review();
+            if u.page.get() != 2 || gtk::prelude::EntryExt::is_visible(e) {
+                return;
+            }
+            // Ocena przychodzi w trakcie pisania, ale Aksel nadal nie patrzy.
+            match strength(&p.text()) {
+                0 => say(&u, Mood::Cover, "Nie patrzę!"),
+                1..=2 => say(&u, Mood::Weak, "Trochę słabe. Dłuższe będzie lepsze."),
+                3 => say(&u, Mood::Cover, "Może być. Cyfra albo znak pomoże."),
+                _ => say(&u, Mood::Strong, "Mocne jak kryształ!"),
+            }
         });
-        entry.add_controller(focus);
+        let focus = gtk::EventControllerFocus::new();
+        let (u, e) = (ui.clone(), field.clone());
+        focus.connect_enter(move |_| {
+            if u.page.get() == 2 {
+                peek(&u, gtk::prelude::EntryExt::is_visible(&e));
+            }
+        });
+        field.add_controller(focus);
     }
     // Tylko do zrzutów ekranu w trybie na sucho.
     if !ui.live && std::env::var_os("CRYSTALOS_FOCUS").is_some() {
@@ -763,36 +338,35 @@ fn page_account(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
             p.grab_focus();
         });
     }
-    scrolled(&body)
+    body
 }
 
-fn page_desktop(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let grid = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).max_children_per_line(2).valign(gtk::Align::Start).min_children_per_line(2).column_spacing(12).row_spacing(12).build();
+fn mb(download: u64, disk: u64) -> String {
+    if download == 0 && disk == 0 {
+        return "nic do pobrania".into();
+    }
+    format!("+{} do pobrania, +{} na dysku", human(download), human(disk))
+}
+
+fn desktop(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
     let mut first: Option<gtk::ToggleButton> = None;
-    for d in &ui.catalog.desktop {
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        text.append(&gtk::Label::builder().label(&d.name).xalign(0.0).css_classes(["title-3"]).build());
-        text.append(&gtk::Label::builder().label(&d.summary).xalign(0.0).yalign(0.0).wrap(true).height_request(44).build());
-        text.append(&gtk::Label::builder().label(mb(d.download, d.disk)).xalign(0.0).wrap(true).css_classes(["dim-label", "caption"]).build());
-        let card = gtk::ToggleButton::builder().child(&text).css_classes(["flat", "crystal-choice"]).build();
-        match &first {
-            Some(f) => card.set_group(Some(f)),
-            None => {
-                card.set_active(true);
-                first = Some(card.clone());
-            }
-        }
-        let (u, id) = (ui.clone(), d.id.clone());
-        card.connect_toggled(move |b| {
-            if b.is_active() {
+    let mut tiles = Vec::new();
+    for (i, d) in ui.catalog.desktop.iter().enumerate() {
+        let (u, id, name) = (ui.clone(), d.id.clone(), d.name.clone());
+        let note = format!("{}\n{}", d.summary, mb(d.download, d.disk));
+        let tile = choice("video-display-symbolic", COLOURS[(i + 3) % 8], &d.name, &note, i == 0, first.as_ref(), move |on| {
+            if on {
                 u.cfg.borrow_mut().desktop = id.clone();
                 refresh_size(&u);
+                say(&u, Mood::Happy, &format!("{name}? Dobry wybór!"));
             }
         });
-        let child = gtk::FlowBoxChild::builder().child(&card).focusable(false).build();
-        grid.append(&child);
+        first.get_or_insert_with(|| tile.clone());
+        tiles.push(tile.upcast());
     }
-    scrolled(&grid)
+    body.append(&grid(2, tiles));
+    body
 }
 
 fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
@@ -802,61 +376,65 @@ fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
     }
 }
 
-fn page_extras(ui: &Rc<Ui>, nvidia: bool) -> gtk::ScrolledWindow {
-    let body = column();
-    let d = group("Dodatkowe sterowniki", "");
+fn extras(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
+    let nvidia = ui.cfg.borrow().nvidia;
     if let Some(drv) = ui.catalog.driver.get("nvidia") {
         let hint = if nvidia { "Wykryto kartę NVIDIA. " } else { "" };
         let u = ui.clone();
-        check(&d, &drv.name, &format!("{hint}{}", mb(drv.download, drv.disk)), nvidia, None, move |on| {
+        body.append(&label("Sterowniki", "c-section"));
+        body.append(&choice("video-display-symbolic", "green", &drv.name, &format!("{hint}{}", mb(drv.download, drv.disk)), nvidia, None, move |on| {
             u.cfg.borrow_mut().nvidia = on;
             refresh_size(&u);
-        });
+        }));
     }
-    body.append(&d);
-    let g = group("Programy z innych systemów", "Pobierane po pierwszym uruchomieniu.");
-    for c in &ui.catalog.compat {
-        let mut sub = format!("{} ({})", c.summary, mb(c.download, c.disk));
+    body.append(&label("Programy z innych systemów (pobierane po pierwszym uruchomieniu)", "c-section"));
+    let mut tiles = Vec::new();
+    for (i, c) in ui.catalog.compat.iter().enumerate() {
+        let mut note = format!("{}\n{}", c.summary, mb(c.download, c.disk));
         if let Some(w) = &c.warning {
-            sub = format!("{sub}\n⚠ {w}");
+            note = format!("{note}\n⚠ {w}");
         }
         let (u, id) = (ui.clone(), c.id.clone());
-        check(&g, &c.name, &sub, ui.cfg.borrow().compat.contains(&c.id), None, move |on| {
+        let on = ui.cfg.borrow().compat.contains(&c.id);
+        tiles.push(choice("application-x-executable-symbolic", COLOURS[i % 8], &c.name, &note, on, None, move |on| {
             toggle(&mut u.cfg.borrow_mut().compat, &id, on);
             refresh_size(&u);
-        });
+        }).upcast());
     }
-    body.append(&g);
-    scrolled(&body)
+    body.append(&grid(2, tiles));
+    body
 }
 
-fn page_apps(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
+fn apps(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
     let mut categories: Vec<&str> = Vec::new();
     for a in &ui.catalog.app {
         if !categories.contains(&a.category.as_str()) {
             categories.push(&a.category);
         }
     }
-    for cat in categories {
-        let g = group(cat, "");
+    for (n, cat) in categories.into_iter().enumerate() {
+        body.append(&label(cat, "c-section"));
+        let mut tiles = Vec::new();
         for a in ui.catalog.app.iter().filter(|a| a.category == cat) {
-            let mut sub = mb(a.download, a.disk);
+            let mut note = mb(a.download, a.disk);
             if a.recommended {
-                sub = format!("Polecane • {sub}");
+                note = format!("Polecane • {note}");
             }
-            if let Some(n) = &a.note {
-                sub = format!("{sub}\n{n}");
+            if let Some(extra) = &a.note {
+                note = format!("{note}\n{extra}");
             }
             let (u, id) = (ui.clone(), a.id.clone());
-            check(&g, &a.name, &sub, ui.cfg.borrow().apps.contains(&a.id), None, move |on| {
+            let on = ui.cfg.borrow().apps.contains(&a.id);
+            tiles.push(choice("application-x-executable-symbolic", COLOURS[n % 8], &a.name, &note, on, None, move |on| {
                 toggle(&mut u.cfg.borrow_mut().apps, &id, on);
                 refresh_size(&u);
-            });
+            }).upcast());
         }
-        body.append(&g);
+        body.append(&grid(2, tiles));
     }
-    scrolled(&body)
+    body
 }
 
 /// Stan formularza dysku; z niego składany jest `Disk` przy każdej zmianie.
@@ -896,64 +474,163 @@ fn apply_disk(ui: &Ui, f: &DiskForm, sizes: &[(String, u64)]) {
     ui.cfg.borrow_mut().disk = disk;
 }
 
-fn page_disk(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
+/// Rysunek dysku po instalacji: części w proporcjach, z kłódką przy szyfrowaniu.
+fn disk_picture(area: &gtk::DrawingArea, ui: Rc<Ui>, form: Rc<RefCell<DiskForm>>) {
+    area.set_content_height(58);
+    area.set_accessible_role(gtk::AccessibleRole::Presentation);
+    area.set_draw_func(move |area, cr, w, h| {
+        let (w, h) = (f64::from(w), f64::from(h));
+        let f = form.borrow();
+        let total = ui.disk_size_mb.get() as f64 / 1024.0;
+        let swap = f64::from(f.swap_gb);
+        let used = estimate(&ui.catalog, &ui.cfg.borrow()).disk as f64 / 1024.0;
+        let parts: [(&str, f64, (f64, f64, f64)); 4] = [
+            ("Start", 1.6, (0.40, 0.44, 0.54)),
+            ("System", used, (0.21, 0.52, 0.89)),
+            ("Wymiana", swap, (0.56, 0.27, 0.68)),
+            ("Wolne", (total - used - swap - 1.6).max(0.0), (0.15, 0.62, 0.38)),
+        ];
+        // Małe części dostają minimalną szerokość, żeby było je widać.
+        let weights: Vec<f64> = parts.iter().map(|p| if p.1 <= 0.0 { 0.0 } else { (p.1 / total.max(1.0)).max(0.10) }).collect();
+        let sum: f64 = weights.iter().sum::<f64>().max(0.01);
+        let font = area.pango_context().font_description().and_then(|d| d.family()).unwrap_or_else(|| "Sans".into());
+        cr.select_font_face(&font, gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+        let mut x = 0.0;
+        for ((name, gb, colour), weight) in parts.into_iter().zip(weights) {
+            let width = w * weight / sum;
+            if width <= 0.0 {
+                continue;
+            }
+            cr.set_source_rgb(colour.0, colour.1, colour.2);
+            cr.rectangle(x, 0.0, width - 3.0, h);
+            let _ = cr.fill();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.set_font_size(12.0);
+            cr.move_to(x + 9.0, 22.0);
+            let _ = cr.show_text(if f.encrypt && name == "System" { "System 🔒" } else { name });
+            cr.move_to(x + 9.0, 42.0);
+            let _ = cr.show_text(&format!("{gb:.0} GB"));
+            x += width;
+        }
+    });
+}
+
+fn disk(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
     let form = Rc::new(RefCell::new(DiskForm { swap_gb: 4, ..DiskForm::default() }));
     let sizes: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
+    let picture = gtk::DrawingArea::new();
+    disk_picture(&picture, ui.clone(), form.clone());
     let apply: Rc<dyn Fn()> = {
-        let (ui, form, sizes) = (ui.clone(), form.clone(), sizes.clone());
-        Rc::new(move || apply_disk(&ui, &form.borrow(), &sizes.borrow()))
-    };
-    macro_rules! set {
-        ($field:ident) => {{
-            let (form, apply) = (form.clone(), apply.clone());
-            move |v| {
-                form.borrow_mut().$field = v;
-                apply();
-            }
-        }};
-    }
-
-    let mode = group("", "");
-    let simple = group("Cały dysk", "Wszystkie dane na wybranym dysku zostaną skasowane.");
-    let manual = group("Ręczny wybór partycji", "Utwórz partycje w narzędziu dysków, potem przypisz je tutaj. System wymaga Btrfs; partycja /boot zawsze jest formatowana (ext4).");
-    manual.set_visible(false);
-
-    // Pełna nazwa dysku pod tytułem: pomyłka kasuje dane, więc nie może być ucięta.
-    let disk_row = adw::ComboRow::builder().title("Dysk").build();
-    disk_row.set_use_subtitle(true);
-    simple.add(&disk_row);
-    let part_rows: Vec<adw::ComboRow> = ["EFI (FAT32)", "/boot (min. 1 GB)", "System (Btrfs)", "Katalog domowy (opcjonalnie)"]
-        .iter()
-        .map(|t| {
-            let r = adw::ComboRow::builder().title(*t).build();
-            manual.add(&r);
-            r
+        let (ui, form, sizes, picture) = (ui.clone(), form.clone(), sizes.clone(), picture.clone());
+        Rc::new(move || {
+            apply_disk(&ui, &form.borrow(), &sizes.borrow());
+            picture.queue_draw();
         })
-        .collect();
-    switch(&manual, "Sformatuj EFI", "Wyłączone zachowuje inne systemy (dual boot)", false, set!(format_efi));
-    let (f, a) = (form.clone(), apply.clone());
-    combo(&manual, "System plików katalogu domowego", &HOME_FS, 0, move |i| {
-        f.borrow_mut().home_fs = i;
+    };
+
+    let simple = column(8);
+    let manual = column(8);
+    manual.set_visible(false);
+    let mode = row(10);
+    mode.set_homogeneous(true);
+    let (u, a, m, s) = (ui.clone(), apply.clone(), manual.clone(), simple.clone());
+    let whole = choice("drive-harddisk-symbolic", "green", "Cały dysk", "Najprościej. Wszystko z dysku zniknie.", true, None, |_| {});
+    let by_hand = choice("applications-system-symbolic", "slate", "Ręcznie", "Własne partycje, np. obok Windowsa.", false, Some(&whole), move |v| {
+        u.advanced.set(v);
+        m.set_visible(v);
+        s.set_visible(!v);
         a();
     });
-    switch(&manual, "Sformatuj katalog domowy", "Kasuje pliki użytkownika", false, set!(format_home));
-    let tools = adw::ActionRow::builder().title("Narzędzie dysków").subtitle("Tworzenie i zmiana partycji").activatable(true).build();
-    manual.add(&tools);
+    mode.append(&whole);
+    mode.append(&by_hand);
+    body.append(&mode);
+
+    let disks_box = column(8);
+    simple.append(&disks_box);
+    simple.append(&picture);
+
+    manual.append(&label("Utwórz partycje w narzędziu dysków, potem przypisz je tutaj. System wymaga Btrfs; /boot zawsze jest formatowana (ext4).", "c-subtitle"));
+    let parts_drop: Vec<gtk::DropDown> = (0..4)
+        .map(|i| {
+            let (f, a) = (form.clone(), apply.clone());
+            let drop = gtk::DropDown::from_strings(&["— nie wybrano —"]);
+            drop.add_css_class("c-drop");
+            drop.connect_selected_notify(move |r| {
+                let path = r.selected_item().and_downcast::<gtk::StringObject>()
+                    .map(|o| o.string().split_whitespace().next().unwrap_or("").to_string())
+                    .filter(|p| p.starts_with("/dev/"))
+                    .unwrap_or_default();
+                {
+                    let mut f = f.borrow_mut();
+                    let field = match i {
+                        0 => &mut f.efi,
+                        1 => &mut f.boot,
+                        2 => &mut f.root,
+                        _ => &mut f.home,
+                    };
+                    *field = path;
+                }
+                a();
+            });
+            drop
+        })
+        .collect();
+    let titles = ["EFI (FAT32)", "/boot (min. 1 GB)", "System (Btrfs)", "Katalog domowy (opcjonalnie)"];
+    manual.append(&grid(2, parts_drop.iter().zip(titles).map(|(d, t)| field(t, "drive-harddisk-symbolic", "slate", d).upcast())));
+    let (f1, a1, f2, a2) = (form.clone(), apply.clone(), form.clone(), apply.clone());
+    let (f3, a3) = (form.clone(), apply.clone());
+    let home_fs = dropdown(&HOME_FS, 0, move |i| {
+        f3.borrow_mut().home_fs = i;
+        a3();
+    });
+    manual.append(&grid(2, [
+        choice("edit-clear-all-symbolic", "orange", "Sformatuj EFI", "Wyłączone zachowuje inne systemy", false, None, move |v| {
+            f1.borrow_mut().format_efi = v;
+            a1();
+        }).upcast(),
+        choice("edit-clear-all-symbolic", "orange", "Sformatuj katalog domowy", "Kasuje pliki użytkownika", false, None, move |v| {
+            f2.borrow_mut().format_home = v;
+            a2();
+        }).upcast(),
+        field("System plików katalogu domowego", "folder-symbolic", "blue", &home_fs).upcast(),
+    ]));
+    let tools = gtk::Button::builder().label("Otwórz narzędzie dysków").css_classes(["c-button"]).halign(gtk::Align::Start).build();
+    manual.append(&tools);
+    body.append(&simple);
+    body.append(&manual);
 
     let reload: Rc<dyn Fn()> = {
-        let (disk_row, part_rows, sizes, form, apply) = (disk_row.clone(), part_rows.clone(), sizes.clone(), form.clone(), apply.clone());
+        let (disks_box, parts_drop, sizes, form, apply, ui) = (disks_box.clone(), parts_drop.clone(), sizes.clone(), form.clone(), apply.clone(), ui.clone());
         Rc::new(move || {
             let disks = system::block_devices("disk");
             let parts = system::block_devices("part");
             *sizes.borrow_mut() = disks.iter().chain(&parts).map(|d| (d.path.clone(), d.size_mb)).collect();
-            let labels: Vec<&str> = disks.iter().map(|d| d.label.as_str()).collect();
-            disk_row.set_model(Some(&gtk::StringList::new(&labels)));
+            while let Some(child) = disks_box.first_child() {
+                disks_box.remove(&child);
+            }
+            if disks.is_empty() {
+                disks_box.append(&label("Nie widzę żadnego wolnego dysku.", "c-subtitle"));
+            }
             form.borrow_mut().device = disks.first().map(|d| d.path.clone()).unwrap_or_default();
-            let mut labels = vec!["— nie wybrano —"];
-            labels.extend(parts.iter().map(|d| d.label.as_str()));
-            for r in &part_rows {
-                r.set_model(Some(&gtk::StringList::new(&labels)));
+            let mut first: Option<gtk::ToggleButton> = None;
+            for (i, d) in disks.iter().enumerate() {
+                let (f, a, u, path) = (form.clone(), apply.clone(), ui.clone(), d.path.clone());
+                // Pełna nazwa dysku: pomyłka kasuje dane, więc nie może być ucięta.
+                let tile = choice("drive-harddisk-symbolic", "blue", &d.label, "Cały zostanie skasowany", i == 0, first.as_ref(), move |on| {
+                    if on {
+                        f.borrow_mut().device = path.clone();
+                        a();
+                        say(&u, Mood::Measure, "Ten? Zmierzę go jeszcze raz.");
+                    }
+                });
+                first.get_or_insert_with(|| tile.clone());
+                disks_box.append(&tile);
+            }
+            let mut names = vec!["— nie wybrano —"];
+            names.extend(parts.iter().map(|d| d.label.as_str()));
+            for drop in &parts_drop {
+                drop.set_model(Some(&gtk::StringList::new(&names)));
             }
             {
                 let mut f = form.borrow_mut();
@@ -965,37 +642,8 @@ fn page_disk(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
             apply();
         })
     };
-
-    let (f, a, s) = (form.clone(), apply.clone(), sizes.clone());
-    disk_row.connect_selected_notify(move |r| {
-        let path = r.selected_item().and_downcast::<gtk::StringObject>().map(|o| o.string().split_whitespace().next().unwrap_or("").to_string());
-        if let Some(p) = path.filter(|p| s.borrow().iter().any(|x| &x.0 == p)) {
-            f.borrow_mut().device = p;
-            a();
-        }
-    });
-    for (i, row) in part_rows.iter().enumerate() {
-        let (f, a) = (form.clone(), apply.clone());
-        row.connect_selected_notify(move |r| {
-            let path = r.selected_item().and_downcast::<gtk::StringObject>()
-                .map(|o| o.string().split_whitespace().next().unwrap_or("").to_string())
-                .filter(|p| p.starts_with("/dev/"))
-                .unwrap_or_default();
-            {
-                let mut f = f.borrow_mut();
-                let field = match i {
-                    0 => &mut f.efi,
-                    1 => &mut f.boot,
-                    2 => &mut f.root,
-                    _ => &mut f.home,
-                };
-                *field = path;
-            }
-            a();
-        });
-    }
     let r = reload.clone();
-    tools.connect_activated(move |_| {
+    tools.connect_clicked(move |_| {
         let rx = spawn(&["gnome-disks".to_string()], None, &Cancel::default());
         let r = r.clone();
         gtk::glib::spawn_future_local(async move {
@@ -1007,59 +655,52 @@ fn page_disk(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
         });
     });
 
-    let (u, a, m, s) = (ui.clone(), apply.clone(), manual.clone(), simple.clone());
-    switch(&mode, "Tryb zaawansowany", "Własne partycje i punkty montowania", false, move |v| {
-        u.advanced.set(v);
-        m.set_visible(v);
-        s.set_visible(!v);
-        a();
-    });
-
-    let extra = group("Szyfrowanie i pamięć wymiany", "");
-    let pass = adw::PasswordEntryRow::builder().title("Hasło szyfrowania (min. 8 znaków)").visible(false).build();
-    let (f, a, p) = (form.clone(), apply.clone(), pass.clone());
-    switch(&extra, "Zaszyfruj dysk (LUKS)", "Hasło podajesz przy każdym uruchomieniu", false, move |v| {
-        f.borrow_mut().encrypt = v;
-        p.set_visible(v);
-        a();
-    });
-    let (f, a) = (form.clone(), apply.clone());
+    let (f, a, u) = (form.clone(), apply.clone(), ui.clone());
+    let pass = secret("Hasło szyfrowania, min. 8 znaków", move |shown| peek(&u, shown));
+    let pass_field = field("Hasło szyfrowania", "system-lock-screen-symbolic", "purple", &pass);
+    pass_field.set_visible(false);
     pass.connect_changed(move |r| {
         f.borrow_mut().passphrase = r.text().into();
         a();
     });
-    extra.add(&pass);
-    let swap = adw::SpinRow::with_range(0.0, 64.0, 1.0);
-    swap.set_title("Plik wymiany (GB)");
+    let (f, a, p, u) = (form.clone(), apply.clone(), pass_field.clone(), ui.clone());
+    let encrypt = choice("changes-prevent-symbolic", "purple", "Zaszyfruj dysk (LUKS)", "Hasło przy każdym uruchomieniu", false, None, move |v| {
+        f.borrow_mut().encrypt = v;
+        p.set_visible(v);
+        a();
+        if v {
+            say(&u, Mood::Cover, "Zamknę wszystko na klucz.");
+        }
+    });
+    let swap = gtk::SpinButton::with_range(0.0, 64.0, 1.0);
     swap.set_value(4.0);
+    swap.add_css_class("c-spin");
     let (f, a) = (form.clone(), apply.clone());
-    swap.connect_value_notify(move |r| {
+    swap.connect_value_changed(move |r| {
         f.borrow_mut().swap_gb = r.value() as u32;
         a();
     });
-    extra.add(&swap);
+    body.append(&grid(2, [encrypt.upcast(), field("Plik wymiany (GB)", "media-playlist-repeat-symbolic", "pink", &swap).upcast()]));
+    body.append(&pass_field);
 
-    for g in [&mode, &simple, &manual, &extra] {
-        body.append(g);
-    }
     let mapped = Cell::new(false);
     body.connect_map(move |_| {
         if !mapped.replace(true) {
             reload();
         }
     });
-    scrolled(&body)
+    body
 }
 
-fn page_summary(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
+fn summary(ui: &Rc<Ui>) -> gtk::Box {
+    let body = column(10);
     // Potwierdzenie nad szczegółami, żeby było widoczne bez przewijania.
     body.append(&ui.confirm);
     body.append(&ui.summary);
-    scrolled(&body)
+    body
 }
 
-fn fill_summary(ui: &Ui) {
+pub fn fill_summary(ui: &Ui) {
     let cfg = ui.cfg.borrow();
     let c = &ui.catalog;
     let names = |ids: &[String], f: &dyn Fn(&str) -> Option<String>| {
@@ -1085,17 +726,17 @@ fn fill_summary(ui: &Ui) {
     while let Some(child) = ui.summary.first_child() {
         ui.summary.remove(&child);
     }
-    let sections: [(&str, Vec<(&str, String)>); 3] = [
-        ("Dysk", vec![
+    let sections: [Section; 3] = [
+        ("Dysk", "drive-harddisk-symbolic", "green", vec![
             ("Miejsce instalacji", disk),
             ("Szyfrowanie", if cfg.disk.passphrase().is_some() { "tak, hasło przy każdym starcie".into() } else { "nie".into() }),
             ("Plik wymiany", format!("{} GB", cfg.disk.swap_gb())),
         ]),
-        ("Komputer", vec![
+        ("Komputer", "computer-symbolic", "blue", vec![
             ("Konto", format!("{} na komputerze {}", cfg.user.name, cfg.hostname)),
             ("Język, klawiatura, strefa", format!("{}, {}, {}", cfg.locale, cfg.keyboard, cfg.timezone)),
         ]),
-        ("Programy", vec![
+        ("Programy", "view-app-grid-symbolic", "pink", vec![
             ("Pulpit", c.desktop(&cfg.desktop).map_or("?".into(), |d| d.name.clone())),
             ("Sterowniki NVIDIA", if cfg.nvidia { "tak".into() } else { "nie".into() }),
             ("Zgodność", names(&cfg.compat, &|i| c.compat(i).map(|x| x.name.clone()))),
@@ -1103,27 +744,52 @@ fn fill_summary(ui: &Ui) {
             ("Rozmiar", format!("około {} do pobrania, {} na dysku", human(size.download), human(size.disk))),
         ]),
     ];
-    for (title, rows) in sections {
-        let g = group(title, "");
+    for (title, icon, colour, rows) in sections {
+        let (outer, inside) = card(title, icon, colour);
         for (name, value) in rows {
-            g.add(&adw::ActionRow::builder().title(name).subtitle(gtk::glib::markup_escape_text(&value)).css_classes(["property"]).build());
+            let line = row(12);
+            line.add_css_class("c-line");
+            let key = label(name, "c-note");
+            key.set_width_chars(22);
+            line.append(&key);
+            let v = label(&value, "c-title");
+            v.set_hexpand(true);
+            v.set_selectable(true);
+            line.append(&v);
+            inside.append(&line);
         }
-        ui.summary.append(&g);
+        ui.summary.append(&outer);
     }
 }
 
-fn install(ui: &Rc<Ui>) {
-    let view = TaskView::new();
+pub fn install(ui: &Rc<Ui>) {
     let holder = ui.stack.child_by_name("8").and_downcast::<gtk::Box>().expect("strona instalacji");
     while let Some(child) = holder.first_child() {
         holder.remove(&child);
     }
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    buttons.set_halign(gtk::Align::Center);
-    view.root.append(&buttons);
-    holder.append(&scrolled(&view.root));
-    view.set_step("Rozpoczynanie…", 0.0);
+    holder.add_css_class("c-page");
+    holder.set_spacing(12);
+    let step = label("Rozpoczynanie…", "c-title");
+    let bar = gtk::ProgressBar::builder().css_classes(["c-progress"]).show_text(true).build();
+    let log = gtk::TextView::builder().editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).css_classes(["c-log"]).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&log).min_content_height(150).vexpand(true).build();
+    let details = gtk::Expander::builder().label("Szczegóły").child(&scroll).build();
+    let buttons = row(12);
+    holder.append(&step);
+    holder.append(&bar);
+    holder.append(&buttons);
+    ui.games.unparent_from_box();
+    buttons.append(&ui.games);
+    holder.append(&details);
 
+    let write = {
+        let log = log.clone();
+        move |line: &str| {
+            let buffer = log.buffer();
+            buffer.insert(&mut buffer.end_iter(), &format!("{line}\n"));
+            log.scroll_to_mark(&buffer.create_mark(None, &buffer.end_iter(), false), 0.0, false, 0.0, 1.0);
+        }
+    };
     let argv: Vec<String> = if ui.live {
         ["sudo", "-n", "/usr/bin/crystal-install-backend", "--execute"].map(String::from).to_vec()
     } else {
@@ -1143,44 +809,49 @@ fn install(ui: &Rc<Ui>) {
                     match v["type"].as_str() {
                         Some("step") => {
                             let fraction = v["fraction"].as_f64().unwrap_or(0.0);
-                            view.set_step(v["title"].as_str().unwrap_or(""), fraction);
+                            step.set_label(v["title"].as_str().unwrap_or(""));
+                            bar.set_fraction(fraction);
                             // Pobieranie, potem cierpliwe czekanie, potem budowanie wieży.
                             let next = if fraction < 0.35 { 0 } else if fraction < 0.62 { 1 } else { 2 };
                             if next != stage {
                                 stage = next;
                                 if next == 1 {
-                                    say(&ui, "wait", "Prosimy o cierpliwość. Poczekam z Tobą.");
+                                    say(&ui, Mood::Wait, "Prosimy o cierpliwość. Poczekam z Tobą.");
                                 } else {
-                                    say(&ui, "tower", "Układam system, klocek po klocku.");
+                                    say(&ui, Mood::Tower, "Układam system, klocek po klocku.");
                                 }
                             }
                         }
-                        Some("log") => view.log(v["line"].as_str().unwrap_or("")),
+                        Some("log") => write(v["line"].as_str().unwrap_or("")),
                         Some("error") => failed = v["message"].as_str().map(str::to_string),
                         Some("done") => {}
-                        _ => view.log(&line),
+                        _ => write(&line),
                     }
                 }
                 Event::Exit(ok) => {
                     if ok {
-                        say(&ui, "party", "Gotowe! Udało się.");
-                        view.set_step(if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." }, 1.0);
-                        let b = gtk::Button::builder().label(if ui.live { "Uruchom ponownie" } else { "Zamknij" }).css_classes(["suggested-action", "pill"]).build();
+                        say(&ui, Mood::Happy, "Gotowe! Udało się.");
+                        step.set_label(if ui.live { "Gotowe! Wyjmij pendrive i uruchom ponownie." } else { "Tryb na sucho zakończony: nic nie zostało zmienione." });
+                        bar.set_fraction(1.0);
+                        let b = gtk::Button::builder().label(if ui.live { "Uruchom ponownie" } else { "Zamknij" }).css_classes(["c-button", "go"]).build();
                         let ui = ui.clone();
-                        b.connect_clicked(move |b| {
+                        b.connect_clicked(move |_| {
                             if ui.live {
                                 let _ = std::process::Command::new("systemctl").arg("reboot").spawn();
-                            } else if let Some(w) = b.root().and_downcast::<gtk::Window>() {
-                                w.close();
+                            } else {
+                                ui.win.close();
                             }
                         });
                         buttons.append(&b);
                     } else {
-                        say(&ui, "error", "Coś poszło nie tak. Zajrzyj w szczegóły.");
+                        say(&ui, Mood::Error, "Coś poszło nie tak. Zajrzyj w szczegóły.");
                         let message = failed.take().unwrap_or_else(|| "Nie udało się uruchomić instalatora.".into());
-                        view.set_step(&format!("Instalacja przerwana: {message}"), 0.0);
-                        view.log(&message);
-                        let b = gtk::Button::with_label("Wróć do podsumowania");
+                        step.set_label(&format!("Instalacja przerwana: {message}"));
+                        bar.set_fraction(0.0);
+                        write(&message);
+                        details.set_expanded(true);
+                        set_error(&ui, &message);
+                        let b = gtk::Button::builder().label("Wróć do podsumowania").css_classes(["c-button"]).build();
                         let ui = ui.clone();
                         b.connect_clicked(move |_| show(&ui, 7));
                         buttons.append(&b);
@@ -1189,4 +860,16 @@ fn install(ui: &Rc<Ui>) {
             }
         }
     });
+}
+
+trait Unparent {
+    fn unparent_from_box(&self);
+}
+
+impl Unparent for gtk::Button {
+    fn unparent_from_box(&self) {
+        if let Some(parent) = self.parent().and_downcast::<gtk::Box>() {
+            parent.remove(self);
+        }
+    }
 }

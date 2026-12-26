@@ -1,0 +1,31 @@
+/* Ciemne szkło, cienkie linie, niebieski akcent, czcionka systemu (jak Ustawienia CrystalDE). */
+window.t-crystal { background: #101116; color: rgba(255, 255, 255, 0.93); }
+.t-crystal .c-window { background: rgba(23, 24, 29, 0.95); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 22px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); }
+.t-crystal .c-titlebar { min-height: 44px; font-weight: 800; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.t-crystal .c-side { background: rgba(255, 255, 255, 0.025); border-right: 1px solid rgba(255, 255, 255, 0.07); padding: 12px; }
+.t-crystal .c-step { padding: 7px 10px; border-radius: 10px; }
+.t-crystal .c-step.current { background: rgba(255, 255, 255, 0.12); font-weight: 700; }
+.t-crystal .c-step.later { color: rgba(255, 255, 255, 0.62); }
+.t-crystal .c-step.current .c-done, .t-crystal .c-step.later .c-done { opacity: 0; }
+.t-crystal .c-hero { margin: 14px 22px 0 22px; padding-left: 26px; padding-right: 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.07);
+  background: radial-gradient(circle at 86% 60%, rgba(242, 87, 207, 0.20), transparent 46%), linear-gradient(110deg, #0c0d11, #2b2f3a); }
+.t-crystal .c-page-title { font-size: 26px; font-weight: 800; }
+.t-crystal .c-subtitle, .t-crystal .c-size, .t-crystal .c-dry { color: rgba(255, 255, 255, 0.62); font-size: 13px; }
+.t-crystal .c-bubble { background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 14px 14px 4px 14px; padding: 8px 14px; font-weight: 700; }
+.t-crystal .c-card { border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.04); transition: border-color 150ms ease, box-shadow 150ms ease; }
+.t-crystal .c-card.c-field:focus-within { border-color: #3584e4; box-shadow: 0 0 0 2px rgba(53, 132, 228, 0.45); }
+.t-crystal .c-head { background: rgba(255, 255, 255, 0.055); border-bottom: 1px solid rgba(255, 255, 255, 0.07); transition: background-color 150ms ease; font-weight: 700; font-size: 13px; }
+.t-crystal .c-field:focus-within .c-head { background: rgba(53, 132, 228, 0.22); }
+.t-crystal button.c-choice { border-radius: 14px; padding: 9px 14px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: none; font-weight: normal; transition: background-color 150ms ease, border-color 150ms ease; }
+.t-crystal button.c-choice:hover { background: rgba(255, 255, 255, 0.10); }
+.t-crystal button.c-choice:checked { border-color: #3584e4; background: rgba(53, 132, 228, 0.18); }
+.t-crystal .c-mark { color: #62a0ea; }
+.t-crystal .c-part { border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
+.t-crystal .c-part.low { background: #e8893a; } .t-crystal .c-part.mid { background: #e8c53a; } .t-crystal .c-part.high { background: #3ecf7a; }
+.t-crystal .c-verdict.ok { color: #7fe0a4; } .t-crystal .c-verdict.bad, .t-crystal .c-error { color: #ff8f8f; }
+window.t-crystal button.c-button, window.t-crystal .c-drop > button { border-radius: 10px; padding: 7px 20px; font-weight: 700; background: rgba(255, 255, 255, 0.085); box-shadow: none; }
+window.t-crystal button.c-button:hover { background: rgba(255, 255, 255, 0.145); }
+window.t-crystal button.c-button.go { background: #3584e4; color: #ffffff; }
+.t-crystal .c-progress progress { background: #3584e4; border-radius: 99px; }
+.t-crystal .c-log { background: #0c0d11; }
+.t-crystal .c-games { background: #17181d; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); }
