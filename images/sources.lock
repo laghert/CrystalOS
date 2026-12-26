@@ -1,11 +1,12 @@
 # Przypięte commity źródeł. Aktualizuj świadomie: nazwa|adres|commit
-CrystalDE|https://github.com/laghert/CrystalDE.git|7ec0138e93f88e893602fce847c976df1d00de3d
+CrystalDE|https://github.com/laghert/CrystalDE.git|8a18a7ff8fb33cafc7e970934be9cba3623c30ac
 llwm|https://github.com/laghert/llwm.git|dadbd1297543101c720fa1645100188a4525dff8
 XDGPortaLL|https://github.com/laghert/XDGPortaLL.git|31ac68db8d07bdb3018a452abaa2ddd1c5f4e801
-LFiles|https://github.com/laghert/LFiles.git|50200cf625e4fda2355e9513f8a5f4f45d09e5ea
-LVideos|https://github.com/laghert/LVideos.git|a0e8e444253fca2ade837cb8f028e856fc228362
+LFiles|https://github.com/laghert/LFiles.git|3c8d9811c290e583464954d9865ccd0aa29c9536
+LVideos|https://github.com/laghert/LVideos.git|6d1bc3630c215e862b54012b7fe80e4345e2b493
 LTerm|https://github.com/laghert/LTerm.git|023cae69f199d17352a3e5f021ea8eb188eb52f8
-LStore|https://github.com/laghert/LStore.git|ce33db0685c21e85039d21abe6052c0a75500ced
+LStore|https://github.com/laghert/LStore.git|cdc108d88d02283fdea97d81f0c248c48c8fee2e
 # Amethyst
-Amethyst|https://github.com/laghert/Amethyst.git|29332a59cb0d917e778fb00010e2973744a15365
+Amethyst|https://github.com/laghert/Amethyst.git|525f896d0c55114d9f60f5065dbedac7ec985c6e
+lpm|https://github.com/laghert/lpm.git|88f444e95584003db09daca2b28e9cbee3600439
 WhiteSur|https://github.com/vinceliuice/WhiteSur-icon-theme.git|73d8040da51a9ed74e47c7366e7e9ff437601a5c
