@@ -164,7 +164,7 @@ fn content(ui: &Ui) -> gtk::Box {
 
 /// Ciemne szkło na rozmytej tapecie, jak w Ustawieniach CrystalDE.
 fn crystal(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Smooth, 220, 182, None);
+    ui.zywy.set_look(Style::Smooth, 220, 160, None);
     let background = gtk::Picture::new();
     background.add_css_class("c-wallpaper");
     background.set_paintable(wallpaper().as_ref());
