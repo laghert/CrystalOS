@@ -2,7 +2,7 @@
 # Jedyne polecenia, które Quartz wykonuje jako root (przez pkexec).
 set -euo pipefail
 case ${1:-} in
-    upgrade) exec bootc upgrade ;;
+    upgrade) exec rpm-ostree upgrade ;;
     rollback) exec bootc rollback ;;
     *) echo "nieznane polecenie" >&2; exit 2 ;;
 esac
