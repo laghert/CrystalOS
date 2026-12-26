@@ -131,111 +131,89 @@ fn page_area(ui: &Ui) -> gtk::Box {
     main
 }
 
+/// Wspólny szkielet: etapy u góry po lewej, pod nimi Aksel z dymkiem.
+fn rail(ui: &Ui, width: i32) -> gtk::Box {
+    let side = column(0);
+    side.add_css_class("c-side");
+    side.set_size_request(width, -1);
+    side.append(&steps(ui));
+    let spacer = column(0);
+    spacer.set_vexpand(true);
+    side.append(&spacer);
+    ui.bubble.set_halign(gtk::Align::Center);
+    ui.bubble.set_margin_top(0);
+    side.append(&ui.bubble);
+    side.append(&ui.zywy);
+    side
+}
+
+/// Nagłówek strony i jej treść z przyciskami.
+fn content(ui: &Ui) -> gtk::Box {
+    let head = column(3);
+    head.add_css_class("c-headline");
+    head.append(&ui.title);
+    head.append(&ui.subtitle);
+    let content = column(0);
+    content.set_hexpand(true);
+    content.append(&head);
+    content.append(&page_area(ui));
+    content.append(&nav(ui));
+    content
+}
+
 /// Ciemne szkło na rozmytej tapecie, jak w Ustawieniach CrystalDE.
 fn crystal(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Smooth, 220, 184, None);
+    ui.zywy.set_look(Style::Smooth, 220, 196, None);
     let background = gtk::Picture::new();
     background.add_css_class("c-wallpaper");
     background.set_paintable(wallpaper().as_ref());
     background.set_content_fit(gtk::ContentFit::Cover);
     background.set_can_shrink(true);
 
-    let side = column(0);
-    side.add_css_class("c-side");
-    side.set_size_request(232, -1);
-    side.append(&steps(ui));
-    let spacer = column(0);
-    spacer.set_vexpand(true);
-    side.append(&spacer);
-    side.append(&logo());
+    let side = rail(ui, 250);
+    let brand = row(8);
+    brand.append(&logo());
     if let Some(d) = dry(ui) {
-        side.append(&d);
+        brand.append(&d);
     }
-
-    let hero = row(10);
-    hero.add_css_class("c-hero");
-    hero.set_overflow(gtk::Overflow::Hidden);
-    let words = column(5);
-    words.set_hexpand(true);
-    words.set_valign(gtk::Align::Center);
-    words.append(&ui.title);
-    words.append(&ui.subtitle);
-    ui.bubble.set_halign(gtk::Align::Start);
-    ui.bubble.set_margin_top(10);
-    words.append(&ui.bubble);
-    hero.append(&words);
-    hero.append(&ui.zywy);
-
-    let content = column(0);
-    content.set_hexpand(true);
-    content.append(&hero);
-    content.append(&page_area(ui));
-    content.append(&nav(ui));
+    side.append(&brand);
     let body = row(0);
     body.set_vexpand(true);
     body.append(&side);
-    body.append(&content);
+    body.append(&content(ui));
 
     let window = column(0);
     window.add_css_class("c-window");
     window.set_overflow(gtk::Overflow::Hidden);
-    window.set_size_request(1120, 752);
+    window.set_size_request(1208, 768);
     window.set_halign(gtk::Align::Center);
     window.set_valign(gtk::Align::Center);
+    window.set_vexpand(true);
     window.append(&gtk::Label::builder().label("Instalator CrystalOS").css_classes(["c-titlebar"]).build());
     window.append(&body);
     let shell = column(0);
-    window.set_vexpand(true);
     shell.append(&window);
     (background.upcast(), shell)
 }
 
-/// Akwarium Aksela: duża maskotka i klockowe przyciski.
+/// Akwarium Aksela: ten sam układ, woda w tle i klockowe kształty.
 fn aqua(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Smooth, 370, 400, Some("Nunito"));
-    let header = row(14);
-    header.add_css_class("c-header");
-    let badge = row(0);
-    badge.add_css_class("c-badge");
-    badge.set_valign(gtk::Align::Center);
-    badge.append(&logo());
-    header.append(&badge);
-    let dots = row(7);
-    dots.set_hexpand(true);
-    dots.set_halign(gtk::Align::Center);
-    for d in &ui.dots {
-        dots.append(d);
-    }
-    header.append(&dots);
+    ui.zywy.set_look(Style::Smooth, 250, 240, Some("Nunito"));
+    let side = rail(ui, 280);
+    let brand = row(8);
+    brand.add_css_class("c-badge");
+    brand.set_halign(gtk::Align::Start);
+    brand.append(&logo());
+    brand.set_margin_bottom(12);
+    side.prepend(&brand);
     if let Some(d) = dry(ui) {
-        header.append(&d);
+        side.append(&d);
     }
-
-    let side = column(6);
-    side.set_valign(gtk::Align::End);
-    side.set_margin_start(16);
-    side.set_margin_bottom(14);
-    ui.bubble.set_halign(gtk::Align::Center);
-    ui.bubble.set_margin_top(0);
-    side.append(&ui.bubble);
-    side.append(&ui.zywy);
-
-    let main = column(2);
-    main.set_hexpand(true);
-    let head = column(2);
-    head.add_css_class("c-headline");
-    head.append(&ui.title);
-    head.append(&ui.subtitle);
-    main.append(&head);
-    main.append(&page_area(ui));
-    main.append(&nav(ui));
-    let middle = row(0);
-    middle.set_vexpand(true);
-    middle.append(&side);
-    middle.append(&main);
-    let shell = column(0);
-    shell.append(&header);
-    shell.append(&middle);
+    let main = content(ui);
+    main.add_css_class("c-desk");
+    let shell = row(0);
+    shell.append(&side);
+    shell.append(&main);
     (crate::scena::Scena::new().upcast(), shell)
 }
 

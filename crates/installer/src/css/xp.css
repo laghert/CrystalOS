@@ -68,3 +68,9 @@ window.t-xp button.c-button.go { box-shadow: inset 0 0 0 2px #9ab5ec; }
 .t-xp .c-chip { background: #ffffff; border: 1px solid #c8c7b8; }
 .t-xp .c-log { background: #ffffff; color: #000000; }
 .t-xp .c-games { background: #ece9d8; color: #000000; border: 4px solid #0453e0; border-radius: 10px; box-shadow: 4px 6px 20px rgba(0, 0, 0, 0.5); }
+.t-xp .c-panel { background: #ffffff; border: 1px solid #7f9db9; border-radius: 4px; box-shadow: inset 0 0 0 3px #eef3ff; }
+.t-xp .c-panel .c-section { color: #0046d5; }
+.t-xp .c-window .c-headline { padding: 7px 18px; }
+.t-xp .c-window .c-page { padding: 8px 16px; }
+.t-xp .c-panel { padding: 8px 14px 10px 14px; }
+.t-xp button.c-choice { padding: 3px 9px; }

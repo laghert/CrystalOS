@@ -5,6 +5,7 @@ mod bryla;
 mod desktop;
 mod gry;
 mod pages;
+mod rysunki;
 mod scena;
 mod skala;
 mod system;

@@ -47,3 +47,5 @@ window .c-mines button.boom { background: #e0485a; color: #ffffff; }
 .c-tip-title { font-weight: 800; font-size: 18px; }
 .c-tips { margin-bottom: 8px; }
 .c-more > title { font-weight: 800; }
+.c-panel { padding: 14px 16px 16px 16px; }
+.c-legend { font-size: 13px; }

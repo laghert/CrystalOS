@@ -58,3 +58,9 @@ window.t-win9x button.c-button.go { outline: 1px solid #000000; outline-offset: 
 .t-win9x .c-log { background: #000000; color: #c0c0c0; }
 .t-win9x checkbutton check { background: #ffffff; color: #000000; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; }
 .t-win9x .c-games { background: #c0c0c0; color: #000000; border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4); }
+.t-win9x .c-panel { border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; background: #c0c0c0; }
+.t-win9x .c-title, .t-win9x .c-section, .t-win9x .c-page-title { font-weight: bold; }
+.t-win9x button.c-choice:checked { background: #000080; color: #ffffff; }
+.t-win9x button.c-choice:checked .c-box { color: #000000; }
+.t-win9x .c-legend { font-size: 14px; }
+.t-win9x button.c-choice:checked .c-tile { color: #ffffff; }

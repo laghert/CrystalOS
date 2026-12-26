@@ -1,5 +1,6 @@
 //! Zawartość dziewięciu ekranów.
 
+use crate::rysunki;
 use crate::system;
 use crate::ui::{Ui, refresh_size, say, set_error, show};
 use crate::widgets::*;
@@ -547,67 +548,77 @@ fn apply_disk(ui: &Ui, f: &DiskForm, sizes: &[(String, u64)]) {
     ui.cfg.borrow_mut().disk = disk;
 }
 
-/// Części dysku po instalacji: nazwa, rozmiar w GB i kolor.
-fn layout(ui: &Ui, swap: u32) -> [(&'static str, f64, (f64, f64, f64)); 4] {
+/// Części dysku po instalacji: nazwa i rozmiar w GB.
+fn layout(ui: &Ui, swap: u32) -> [(&'static str, f64, ()); 4] {
     let total = ui.disk_size_mb.get() as f64 / 1024.0;
     let swap = f64::from(swap);
     let used = estimate(&ui.catalog, &ui.cfg.borrow()).disk as f64 / 1024.0;
     [
-        ("Rozruch", 3.0, (0.40, 0.44, 0.54)),
-        ("System i programy", used, (0.21, 0.52, 0.89)),
-        ("Pamięć wymiany", swap, (0.56, 0.27, 0.68)),
-        ("Wolne na Twoje pliki", (total - used - swap - 3.0).max(0.0), (0.15, 0.62, 0.38)),
+        ("Rozruch", 3.0, ()),
+        ("System i programy", used, ()),
+        ("Pamięć wymiany", swap, ()),
+        ("Wolne na pliki", (total - used - swap - 3.0).max(0.0), ()),
     ]
 }
 
-/// Pasek dysku w proporcjach i legenda pod nim.
+/// „Tak będzie wyglądał dysk”: wykres w stylu motywu i legenda z rozmiarami.
 fn disk_picture(ui: &Rc<Ui>, form: &Rc<RefCell<DiskForm>>) -> (gtk::Box, Rc<dyn Fn()>) {
-    let area = gtk::DrawingArea::new();
-    area.set_content_height(30);
+    let area = gtk::DrawingArea::builder().content_width(240).content_height(160).halign(gtk::Align::Center).build();
     area.set_accessible_role(gtk::AccessibleRole::Presentation);
     let (u, f) = (ui.clone(), form.clone());
-    area.set_draw_func(move |_, cr, w, h| {
-        let (w, h) = (f64::from(w), f64::from(h));
-        let total = (u.disk_size_mb.get() as f64 / 1024.0).max(1.0);
-        let parts = layout(&u, f.borrow().swap_gb);
-        // Małe części dostają minimalną szerokość, żeby było je widać.
-        let weights: Vec<f64> = parts.iter().map(|p| if p.1 <= 0.0 { 0.0 } else { (p.1 / total).max(0.035) }).collect();
-        let sum: f64 = weights.iter().sum::<f64>().max(0.01);
-        let mut x = 0.0;
-        for ((_, _, colour), weight) in parts.into_iter().zip(weights) {
-            let width = w * weight / sum;
-            cr.set_source_rgb(colour.0, colour.1, colour.2);
-            cr.rectangle(x, 0.0, (width - 3.0).max(0.0), h);
-            let _ = cr.fill();
-            x += width;
-        }
+    area.set_draw_func(move |area, cr, w, h| {
+        let parts = layout(&u, f.borrow().swap_gb).map(|p| p.1);
+        // W środku pierścienia bez części dziesiętnych, żeby liczba się mieściła.
+        let total = format!("{} GB", u.disk_size_mb.get() / 1024);
+        let font = area.pango_context().font_description().and_then(|d| d.family()).map_or_else(|| "Sans".to_string(), |s| s.to_string());
+        let font = font.split(',').next().unwrap_or("Sans").to_string();
+        rysunki::chart(cr, u.theme.get(), f64::from(w), f64::from(h), &parts, (&total, "cały dysk"), &font);
     });
-    let legend = row(16);
-    let texts: Vec<gtk::Label> = layout(ui, 4).into_iter().map(|(_, _, colour)| {
-        let item = row(6);
-        let swatch = gtk::DrawingArea::builder().content_width(12).content_height(12).valign(gtk::Align::Center).build();
+    let legend = column(6);
+    let lines: Vec<(gtk::Label, gtk::DrawingArea)> = (0..4).map(|i| {
+        let line = row(9);
+        let swatch = gtk::DrawingArea::builder().content_width(14).content_height(14).valign(gtk::Align::Center).build();
+        let u = ui.clone();
         swatch.set_draw_func(move |_, cr, w, h| {
-            cr.set_source_rgb(colour.0, colour.1, colour.2);
+            let c = rysunki::palette(u.theme.get())[i];
+            cr.set_source_rgb(c.0, c.1, c.2);
             cr.rectangle(0.0, 0.0, f64::from(w), f64::from(h));
-            let _ = cr.fill();
+            let _ = cr.fill_preserve();
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.45);
+            cr.set_line_width(2.0);
+            let _ = cr.stroke();
         });
-        let text = label("", "c-note");
-        item.append(&swatch);
-        item.append(&text);
-        legend.append(&item);
-        text
+        let name = label(layout(ui, 4)[i].0, "c-legend");
+        name.set_hexpand(true);
+        let size = label("", "c-title");
+        size.set_wrap(false);
+        line.append(&swatch);
+        line.append(&name);
+        line.append(&size);
+        legend.append(&line);
+        (size, swatch)
     }).collect();
-    let body = column(8);
+    let body = column(12);
     body.append(&area);
     body.append(&legend);
     let (u, f) = (ui.clone(), form.clone());
     let refresh: Rc<dyn Fn()> = Rc::new(move || {
-        for (text, (name, gb, _)) in texts.iter().zip(layout(&u, f.borrow().swap_gb)) {
-            text.set_label(&format!("{name}: {gb:.0} GB"));
+        for ((size, swatch), (_, gb, _)) in lines.iter().zip(layout(&u, f.borrow().swap_gb)) {
+            size.set_label(&format!("{gb:.0} GB"));
+            swatch.queue_draw();
         }
         area.queue_draw();
     });
     (body, refresh)
+}
+
+/// Rysunek nośnika na karcie dysku.
+fn drive_art(ui: &Rc<Ui>, medium: &'static str) -> gtk::DrawingArea {
+    let art = gtk::DrawingArea::builder().content_width(56).content_height(56).valign(gtk::Align::Center).build();
+    art.set_accessible_role(gtk::AccessibleRole::Presentation);
+    let u = ui.clone();
+    art.set_draw_func(move |_, cr, _, _| rysunki::drive(cr, u.theme.get(), medium));
+    art
 }
 
 /// Wiersz trybu ręcznego: co to za partycja, lista i ewentualne formatowanie.
@@ -641,7 +652,7 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
         Rc::new(move || {
             apply_disk(&ui, &form.borrow(), &sizes.borrow());
             let device = form.borrow().device.clone();
-            warning.set_label(&format!("⚠  Wszystko z dysku {device} zostanie skasowane."));
+            warning.set_label(&format!("⚠  Wszystko z dysku {device} zostanie skasowane. Sprawdź, czy to ten."));
             warning.set_visible(!device.is_empty());
             redraw();
         })
@@ -666,15 +677,24 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
     mode.append(&by_hand);
     body.append(&mode);
 
-    // --- Cały dysk ---
-    simple.append(&label("Na którym dysku?", "c-section"));
+    // --- Cały dysk: po lewej wybór, po prawej skutek ---
+    let left = column(8);
+    left.set_hexpand(true);
+    left.append(&label("Na którym dysku?", "c-section"));
     let disks_box = column(8);
-    simple.append(&disks_box);
-    let (after, inside) = card("Tak będzie wyglądał dysk", "view-continuous-symbolic", "blue");
-    inside.add_css_class("c-pad");
-    inside.append(&picture);
+    left.append(&disks_box);
+    let after = column(10);
+    after.add_css_class("c-panel");
+    after.set_size_request(330, -1);
+    after.set_hexpand(false);
+    after.set_valign(gtk::Align::Start);
     after.set_visible(false);
-    simple.append(&after);
+    after.append(&label("Po instalacji", "c-section"));
+    after.append(&picture);
+    let columns = row(16);
+    columns.append(&left);
+    columns.append(&after);
+    simple.append(&columns);
     simple.append(&warning);
 
     // --- Ręcznie ---
@@ -800,7 +820,7 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 // Pełna nazwa dysku: pomyłka kasuje dane, więc nie może być ucięta.
                 let title = if d.model.is_empty() { d.path.clone() } else { d.model.clone() };
                 let note = format!("{}  •  {}  •  {}\n{}", human(d.size_mb), d.medium, d.path, d.contents);
-                let tile = choice("drive-harddisk-symbolic", if d.medium == "USB" { "orange" } else { "blue" }, &title, &note, i == 0, first.as_ref(), move |on| {
+                let tile = choice_with(&drive_art(&ui, d.medium), &title, &note, i == 0, first.as_ref(), move |on| {
                     if on {
                         f.borrow_mut().device = path.clone();
                         a();
