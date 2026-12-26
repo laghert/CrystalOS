@@ -39,7 +39,7 @@ struct Ui {
 }
 
 const PAGES: [(&str, &str, &str); 9] = [
-    ("Witaj w CrystalOS", "Kilka pytań i komputer będzie gotowy.", "Język i region"),
+    ("W jakim języku rozmawiamy?", "Kliknij powitanie. Klawiaturę i strefę ustawisz niżej.", "Język i region"),
     ("Sieć", "Instalator pobierze system z internetu.", "Sieć"),
     ("Twoje konto", "Tym hasłem odblokujesz komputer.", "Konto"),
     ("Pulpit", "Wygląd i sposób obsługi komputera.", "Pulpit"),
@@ -193,18 +193,20 @@ pub fn build(app: &adw::Application, live: bool) {
     logo.set_size_request(153, 36);
     logo.set_halign(gtk::Align::Start);
     logo.set_alternative_text(Some("CrystalOS"));
-    header.append(&logo);
+    let badge = gtk::Box::builder().css_classes(["crystal-badge"]).valign(gtk::Align::Center).build();
+    badge.append(&logo);
+    header.append(&badge);
     let dots = gtk::Box::builder().spacing(7).hexpand(true).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
     for d in &ui.steps {
         dots.append(d);
     }
     header.append(&dots);
     if !live {
-        header.append(&gtk::Label::builder().label("TRYB NA SUCHO").css_classes(["warning", "heading"]).build());
+        header.append(&gtk::Label::builder().label("TRYB NA SUCHO").css_classes(["crystal-badge", "heading"]).valign(gtk::Align::Center).build());
     }
 
-    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::End).margin_end(20).width_request(300).build();
-    ui.aksel.set_size_request(300, 300);
+    let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).valign(gtk::Align::End).margin_start(20).width_request(380).margin_bottom(20).build();
+    ui.aksel.set_size_request(380, 380);
     side.append(&ui.bubble);
     side.append(&ui.aksel);
     let click = gtk::GestureClick::new();
@@ -213,13 +215,15 @@ pub fn build(app: &adw::Application, live: bool) {
     ui.aksel.add_controller(click);
 
     let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    for l in [&ui.step, &ui.title, &ui.subtitle] {
+    for l in [&ui.title, &ui.subtitle] {
         head.append(l);
     }
-    let head = adw::Clamp::builder().maximum_size(720).child(&head).margin_top(28).margin_bottom(16).margin_start(24).margin_end(24).build();
+    let head = adw::Clamp::builder().maximum_size(720).child(&head).margin_top(40).margin_bottom(28).margin_start(24).margin_end(24).build();
     let nav = gtk::Box::builder().spacing(12).css_classes(["crystal-nav"]).build();
     nav.append(&ui.back);
     nav.append(&gtk::Box::builder().hexpand(true).build());
+    ui.size.add_css_class("crystal-size");
+    ui.size.set_valign(gtk::Align::Center);
     nav.append(&ui.size);
     nav.append(&ui.next);
     let main = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -233,12 +237,15 @@ pub fn build(app: &adw::Application, live: bool) {
     main.append(&nav);
     let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     middle.set_vexpand(true);
-    middle.append(&main);
     middle.append(&side);
+    middle.append(&main);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.append(&header);
     root.append(&middle);
-    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&root).default_width(1024).default_height(720).width_request(360).height_request(300).css_classes(["crystal-installer"]).build();
+    let stage = gtk::Overlay::new();
+    stage.set_child(Some(&crate::scena::Scena::new()));
+    stage.add_overlay(&root);
+    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&stage).default_width(1024).default_height(720).width_request(360).height_request(300).css_classes(["crystal-installer"]).build();
     // Mały ekran albo duże skalowanie: Aksel ustępuje miejsca formularzom.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 900.0, adw::LengthUnit::Px));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
@@ -324,7 +331,7 @@ fn dot(name: &str) -> gtk::Box {
 
 /// Co Aksel robi i mówi na kolejnych stronach.
 const MOODS: [(&str, &str); 9] = [
-    ("wave", "Cześć! Pomogę Ci się rozgościć."),
+    ("wave", "Cześć! Jestem Aksel.\nPomogę Ci się rozgościć."),
     ("listen", "Nasłuchuję sieci…"),
     ("badge", "Jak masz na imię?"),
     ("think", "Który pulpit wybierasz?"),
@@ -392,31 +399,65 @@ fn advance(ui: &Rc<Ui>) {
     }
 }
 
+/// Powitanie w każdym z języków i to, co Aksel mówi po wyborze.
+const GREETINGS: [(&str, &str); 4] = [("Cześć!", "Super, mówimy po polsku."), ("Hello!", "Great, English it is!"), ("Hallo!", "Prima, auf Deutsch!"), ("Привіт!", "Чудово, українською!")];
+
+fn pill(items: &[&str], selected: u32, label: &str, set: impl Fn(usize) + 'static) -> gtk::DropDown {
+    let drop = gtk::DropDown::from_strings(items);
+    drop.set_selected(selected);
+    drop.add_css_class("crystal-pill");
+    drop.set_tooltip_text(Some(label));
+    drop.update_property(&[gtk::accessible::Property::Label(label)]);
+    drop.connect_selected_notify(move |d| set(d.selected() as usize));
+    drop
+}
+
 fn page_region(ui: &Rc<Ui>) -> gtk::ScrolledWindow {
-    let body = column();
-    let g = group("", "");
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 26);
+    body.set_margin_start(8);
+    body.set_margin_end(24);
+    let grid = gtk::Grid::builder().row_spacing(18).column_spacing(18).column_homogeneous(true).build();
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (i, ((name, locale), (hello, reply))) in LOCALES.into_iter().zip(GREETINGS).enumerate() {
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.append(&gtk::Label::builder().label(hello).css_classes(["hello"]).build());
+        text.append(&gtk::Label::builder().label(name).css_classes(["name"]).build());
+        let tile = gtk::ToggleButton::builder().child(&text).css_classes(["crystal-lang", &format!("l{i}")]).build();
+        tile.set_group(first.as_ref());
+        if first.is_none() {
+            tile.set_active(true);
+            first = Some(tile.clone());
+        }
+        let u = ui.clone();
+        tile.connect_toggled(move |t| {
+            if t.is_active() {
+                u.cfg.borrow_mut().locale = locale.into();
+                say(&u, "party", reply);
+            }
+        });
+        grid.attach(&tile, (i % 2) as i32, (i / 2) as i32, 1, 1);
+    }
+    body.append(&grid);
+
+    let pills = gtk::Box::builder().spacing(14).homogeneous(true).build();
     let u = ui.clone();
-    combo(&g, "Język systemu", &LOCALES.map(|l| l.0), 0, move |i| u.cfg.borrow_mut().locale = LOCALES[i].1.into());
-    let u = ui.clone();
-    combo(&g, "Układ klawiatury", &LAYOUTS.map(|l| l.0), 0, move |i| {
-        u.cfg.borrow_mut().keyboard = LAYOUTS[i].1.into();
-    });
-    let u = ui.clone();
+    pills.append(&pill(&LAYOUTS.map(|l| l.0), 0, "Układ klawiatury", move |i| u.cfg.borrow_mut().keyboard = LAYOUTS[i].1.into()));
     let tz = ui.cfg.borrow().timezone.clone();
     let zones = system::timezones();
     let names: Vec<&str> = zones.iter().map(String::as_str).collect();
     let selected = zones.iter().position(|z| *z == tz).unwrap_or(0);
-    u.cfg.borrow_mut().timezone = zones[selected].clone();
-    let list = zones.clone();
-    let row = combo(&g, "Strefa czasowa", &names, selected as u32, move |i| {
+    ui.cfg.borrow_mut().timezone = zones[selected].clone();
+    let (u, list) = (ui.clone(), zones.clone());
+    let zone = pill(&names, selected as u32, "Strefa czasowa", move |i| {
         if let Some(z) = list.get(i) {
             u.cfg.borrow_mut().timezone = z.clone();
         }
     });
-    row.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
-    row.set_enable_search(true);
-    row.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
-    body.append(&g);
+    zone.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
+    zone.set_enable_search(true);
+    zone.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
+    pills.append(&zone);
+    body.append(&pills);
     scrolled(&body)
 }
 

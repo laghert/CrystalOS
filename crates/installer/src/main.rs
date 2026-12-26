@@ -4,6 +4,7 @@
 mod aksel;
 mod klatki;
 mod pages;
+mod scena;
 mod system;
 
 use adw::prelude::*;

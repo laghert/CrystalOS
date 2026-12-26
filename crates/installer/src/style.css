@@ -15,3 +15,35 @@ window.crystal-installer {
 .crystal-installer switch:checked { background: #c04fcf; }
 .crystal-installer .crystal-choice:checked { border-color: #f257cf; background: rgba(242, 87, 207, 0.12); }
 .crystal-installer progressbar.crystal-progress > trough > progress { background: linear-gradient(90deg, #8e3fc4, #f257cf); }
+
+/* Żywa wersja: tło rysuje scena, kontrolki są duże, okrągłe i „wciskane”. */
+window.crystal-installer { background: #35166e; color: #ffffff; }
+.crystal-title { font-size: 34px; font-weight: 900; text-shadow: 0 3px 0 rgba(42, 15, 92, 0.55); }
+.crystal-installer .dim-label { opacity: 0.95; color: #eef0ff; font-weight: 600; }
+.crystal-dot { min-width: 12px; min-height: 12px; background: rgba(255, 255, 255, 0.35); border: 2px solid rgba(42, 15, 92, 0.5); }
+.crystal-dot.done { background: #ff8fd0; }
+.crystal-dot.current { min-width: 34px; background: #ffd35c; }
+.crystal-bubble { font-size: 19px; font-weight: 900; border-radius: 26px; padding: 16px 22px; border: 4px solid #2a0f5c; box-shadow: 0 7px 0 rgba(42, 15, 92, 0.45); }
+.crystal-installer list.boxed-list { background: #ffffff; color: #2a0f5c; border: 4px solid #2a0f5c; border-radius: 24px; box-shadow: 0 8px 0 rgba(42, 15, 92, 0.45); }
+.crystal-installer list.boxed-list label, .crystal-installer list.boxed-list image { color: #2a0f5c; }
+.crystal-installer .crystal-nav button, .crystal-installer button.suggested-action {
+  border-radius: 99px; padding: 12px 34px; font-size: 18px; font-weight: 900;
+  border: 4px solid #2a0f5c; box-shadow: 0 7px 0 #2a0f5c; margin-bottom: 7px; transition: all 90ms ease;
+}
+.crystal-installer .crystal-nav button { background: #ffffff; color: #2a0f5c; }
+.crystal-installer button.suggested-action { background: linear-gradient(180deg, #ff9ddf, #f23fc4); color: #ffffff; }
+.crystal-installer .crystal-nav button:hover { margin-top: -2px; margin-bottom: 9px; box-shadow: 0 9px 0 #2a0f5c; }
+.crystal-installer .crystal-nav button:active { margin-top: 6px; margin-bottom: 1px; box-shadow: 0 1px 0 #2a0f5c; }
+
+/* Kafle języka: każdy w swoim kolorze. */
+.crystal-lang { border-radius: 28px; border: 4px solid #2a0f5c; box-shadow: 0 8px 0 #2a0f5c; padding: 14px 10px; color: #2a0f5c; transition: all 110ms ease; }
+.crystal-lang .hello { font-size: 30px; font-weight: 900; }
+.crystal-lang .name { font-size: 14px; font-weight: 700; opacity: 0.75; }
+.crystal-lang.l0 { background: #ff9ddf; } .crystal-lang.l1 { background: #7fe0ff; }
+.crystal-lang.l2 { background: #ffd35c; } .crystal-lang.l3 { background: #a6f08a; }
+.crystal-lang:hover { margin-top: -4px; margin-bottom: 4px; }
+.crystal-lang:checked { margin-top: 6px; margin-bottom: -6px; box-shadow: 0 2px 0 #2a0f5c; border-color: #ffffff; }
+.crystal-pill > button { border-radius: 99px; background: #ffffff; color: #2a0f5c; border: 3px solid #2a0f5c; box-shadow: 0 5px 0 #2a0f5c; font-weight: 800; padding: 8px 14px; }
+.crystal-pill > button label, .crystal-pill > button arrow { color: #2a0f5c; }
+.crystal-installer .crystal-badge { background: #2a0f5c; color: #ffd35c; border-radius: 99px; padding: 7px 16px; }
+.crystal-installer .crystal-size { background: rgba(42, 15, 92, 0.85); color: #ffffff; border-radius: 99px; padding: 7px 14px; }

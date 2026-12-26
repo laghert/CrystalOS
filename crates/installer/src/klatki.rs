@@ -1,5 +1,5 @@
 // Wygenerowane przez docs/makieta/budowa/eksport.py, nie edytuj ręcznie.
-pub const SIZE: i32 = 256;
+pub const SIZE: i32 = 384;
 pub const FPS: f64 = 30.0;
 /// (nazwa, arkusz PNG, liczba klatek, czy grana raz)
 pub const ANIMS: [(&str, &[u8], usize, bool); 19] = [
