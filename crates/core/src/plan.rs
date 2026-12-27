@@ -252,10 +252,17 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     conf.push(Action::SetPassword { root: d.into(), user: user.clone(), password: cfg.user.password.clone() });
 
     let user_home = format!("{HOME}/{user}");
-    conf.push(run(&["cp", "-a", &format!("{d}/etc/skel"), &user_home]));
+    // Katalog domowy może już istnieć (partycja bez formatowania): zwykłe „cp -a skel ~” zrobiłoby
+    // wtedy ~/skel. Kopiujemy zawartość i nie nadpisujemy niczego, co już tam jest.
+    conf.push(run(&["cp", "-a", "--update=none", &format!("{d}/etc/skel/."), &user_home]));
     if cfg.desktop == "crystalde" {
         // Powłoka ma własny układ klawiatury i domyślnie zakłada polski.
-        conf.push(run(&["sed", "-i", &format!("/^terminal = /a xkb_layout = \"{kb}\""), &format!("{user_home}/.config/crystalde/config.toml")]));
+        conf.push(run(&[
+            "sed", "-i",
+            "-e", "/^xkb_layout/d",
+            "-e", &format!("/^\\[general\\]/a xkb_layout = \"{kb}\""),
+            &format!("{user_home}/.config/crystalde/config.toml"),
+        ]));
     }
     conf.push(run(&["chmod", "700", &user_home]));
     conf.push(run(&["chown", "-R", "1000:1000", &user_home]));
@@ -393,6 +400,11 @@ mod tests {
         cfg.keyboard = "ua".into();
         assert!(text(&cfg).contains("vconsole.keymap=us"));
         assert!(text(&cfg).contains("xkb_layout = \"us,ua\""));
+    }
+
+    #[test]
+    fn a_kept_home_directory_gets_the_defaults_inside_it() {
+        assert!(text(&sample()).contains("cp -a --update=none {deploy}/etc/skel/. /run/crystalos/home/ola"));
     }
 
     #[test]
