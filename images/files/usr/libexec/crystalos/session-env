@@ -4,3 +4,15 @@
 systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
 systemctl --user reset-failed 'xdg-desktop-portal*' 2>/dev/null
 systemctl --user start crystalos-session.target
+
+# CrystalDE nie czyta /etc/xdg/autostart, więc katalogi (Pobrane, Obrazy…) zakładamy sami.
+command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
+
+# Sesja odłożyła zepsute ustawienia: powiedz o tym raz, zamiast zostawiać zdziwienie.
+note=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos/naprawa
+if [ -f "$note" ]; then
+    # Chwila na start paska, który pokazuje powiadomienia.
+    (sleep 10 && notify-send --app-name=CrystalOS --urgency=critical "Pulpit został naprawiony" \
+        "Po dwóch awariach wróciły ustawienia domyślne. Twoje są w kopii obok, w ~/.config." &&
+        rm -f "$note") &
+fi
