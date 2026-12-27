@@ -5,9 +5,9 @@ name: programy
 on:
   push:
     branches: [main]
-    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml]
+    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml, .github/cargo-cache.sh]
   pull_request:
-    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml]
+    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml, .github/cargo-cache.sh]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # Skompilowane biblioteki Rusta z poprzednich budów: po zmianie w programie kompiluje się
+      # głównie on sam.
+      - name: Wczytaj skompilowane biblioteki
+        id: cargo
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cargo-cache
+          key: cargo-apps-${{ hashFiles('images/sources.lock') }}
+          restore-keys: |
+            cargo-apps-
+      - run: .github/cargo-cache.sh wczytaj "$RUNNER_TEMP/cargo-cache"
       - name: Zbuduj paczki
         env:
           SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
@@ -33,6 +44,8 @@ jobs:
           # PR z forka nie ma prawa zapisu do cache.
           if echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin; then
               flags="--layers --cache-from $CACHE"
+              # Ręczna budowa nie bierze warstw: kompiluje programy od nowa.
+              [[ $GITHUB_EVENT_NAME != workflow_dispatch ]] || flags="--layers --no-cache"
               [[ "${{ github.event.pull_request.head.repo.fork }}" == true ]] || flags+=" --cache-to $CACHE"
           fi
           mkdir -p dist
@@ -53,6 +66,16 @@ jobs:
               echo "app $app $commit $(sha256sum "dist/$file" | cut -d' ' -f1)" >>manifest.txt
           done
           cat manifest.txt
+      - name: Odłóż skompilowane biblioteki
+        if: steps.cargo.outputs.cache-hit != 'true'
+        run: .github/cargo-cache.sh zapisz "$RUNNER_TEMP/cargo-cache"
+      - name: Zapisz skompilowane biblioteki
+        if: steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/cargo-cache
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
       - name: Opublikuj
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
