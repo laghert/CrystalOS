@@ -36,13 +36,13 @@ CrystalDE)
     for plugin in crystal-anim crystal-overview crystal-decor; do
         test -f "$OUT/usr/lib/wayfire/lib$plugin.so"
     done
+    # install.sh wybiera portal na podstawie plików hosta, więc ustawiamy go jawnie.
+    sed -i 's/^default=gtk$/default=xdgportall;gtk/' $OUT/usr/share/xdg-desktop-portal/crystalde-portals.conf
     ;;
 XDGPortaLL)
     cargo_build /src/XDGPortaLL
     CARGO_TARGET_DIR="$CARGO_TARGET_DIR_BASE/XDGPortaLL" make -C /src/XDGPortaLL install \
         DESTDIR=$OUT PREFIX=/usr LIBEXECDIR=/usr/libexec CARGO_TARGET_DIR="$CARGO_TARGET_DIR_BASE/XDGPortaLL"
-    # install.sh wybiera portal na podstawie plików hosta, więc ustawiamy go jawnie.
-    sed -i 's/^default=gtk$/default=xdgportall;gtk/' $OUT/usr/share/xdg-desktop-portal/crystalde-portals.conf
     ;;
 LFiles)
     cargo_build /src/LFiles
