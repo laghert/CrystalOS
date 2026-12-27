@@ -546,6 +546,7 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     let cfg = ui.cfg.borrow();
     match page {
         2 => {
+            c::validate_full_name(&cfg.user.full_name)?;
             c::validate_username(&cfg.user.name)?;
             c::validate_password(&cfg.user.password)?;
             if ui.password2.text() != cfg.user.password.as_str() {

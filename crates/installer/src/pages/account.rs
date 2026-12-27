@@ -79,6 +79,13 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     }
     body.append(&checks);
 
+    // Instalator pisze układem „pl”, a wybrany działa dopiero w nowym systemie. Przy niemieckim
+    // to inne litery w tych samych miejscach, więc hasło potem by nie pasowało.
+    let hint = label(tr("Masz niemiecką klawiaturę: przed wpisaniem hasła naciśnij dwa razy Alt+Shift. Inaczej „y” i „z” się zamienią i po instalacji hasło nie będzie pasować."), "c-badge-warn");
+    body.append(&hint);
+    let u = ui.clone();
+    body.connect_map(move |_| hint.set_visible(u.cfg.borrow().keyboard == "de"));
+
     let (u1, u2) = (ui.clone(), ui.clone());
     let admin = choice("security-high-symbolic", "orange", tr("Administrator"), tr("Może zmieniać system"), user.admin, None, move |v| u1.cfg.borrow_mut().user.admin = v);
     let autologin = choice("system-shutdown-symbolic", "pink", tr("Bez logowania"), tr("Start prosto na pulpit"), user.autologin, None, move |v| u2.cfg.borrow_mut().user.autologin = v);

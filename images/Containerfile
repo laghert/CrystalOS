@@ -63,11 +63,13 @@ RUN --mount=type=secret,id=github_token,required=false \
 
 FROM toolchain AS app-LTerm
 COPY --from=pins /pins/LTerm /ctx/LTerm.lock
+# LTerm korzysta z Calcite z CrystalDE.
+COPY --from=pins /pins/CrystalDE /ctx/CrystalDE.lock
 COPY images/build/build-apps.sh /ctx/build/
 ARG SOURCES_STAMP=0
 RUN --mount=type=secret,id=github_token,required=false \
     --mount=type=cache,target=/var/cache/cargo --mount=type=cache,target=/var/cache/target \
-    cat /ctx/LTerm.lock >/ctx/sources.lock && bash /ctx/build/fetch-sources.sh && \
+    cat /ctx/LTerm.lock /ctx/CrystalDE.lock >/ctx/sources.lock && bash /ctx/build/fetch-sources.sh && \
     bash /ctx/build/build-apps.sh LTerm && rm -rf /src
 
 FROM toolchain AS app-LStore

@@ -421,6 +421,9 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
             gtk::glib::spawn_future_local(async move {
             let scan = gtk::gio::spawn_blocking(|| (system::block_devices("disk"), system::block_devices("part"))).await;
             let Ok((mut disks, parts)) = scan else { return };
+            // Pierwszy dysk jest zaznaczony od razu, a pendrive czy dysk USB z danymi nie
+            // powinien być tym, który skasuje się przez samo klikanie „Dalej”.
+            disks.sort_by_key(|d| d.medium == "USB");
             // Na sucho zwykle wszystkie dyski są w użyciu, a ekran warto obejrzeć.
             if disks.is_empty() && !ui.live {
                 disks = system::example_disks();
@@ -432,7 +435,7 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 disks_box.remove(&child);
             }
             if disks.is_empty() {
-                disks_box.append(&label(tr("Nie widzę żadnego wolnego dysku."), "c-subtitle"));
+                disks_box.append(&label(tr("Nie widzę żadnego wolnego dysku. Jeśli dysk jest w komputerze, sprawdź w ustawieniach BIOS/UEFI, czy kontroler działa w trybie AHCI (nie „RAID” ani „Intel RST”)."), "c-subtitle"));
             }
             form.borrow_mut().device = disks.first().map(|d| d.path.clone()).unwrap_or_default();
             let mut first: Option<gtk::ToggleButton> = None;

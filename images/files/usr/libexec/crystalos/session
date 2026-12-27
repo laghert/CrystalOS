@@ -19,6 +19,13 @@ if ((failures >= 2)); then
     if [[ -d $config ]]; then
         backup=$config.zepsute-$(date +%Y%m%d-%H%M%S)
         mv "$config" "$backup"
+        # Domyślne ustawienia CrystalOS, ale z dotychczasowym układem klawiatury: inaczej np.
+        # niemieckiego hasła nie dałoby się wpisać.
+        skel=${CRYSTALOS_SKEL:-/etc/skel/.config/crystalde}
+        if [[ -d $skel ]] && cp -r "$skel" "$config"; then
+            layout=$(grep -m1 '^xkb_layout' "$backup/config.toml" 2>/dev/null)
+            [[ -z $layout ]] || sed -i "/^\[general\]/a $layout" "$config/config.toml"
+        fi
         echo "CrystalOS: przywrócono domyślne ustawienia pulpitu, poprzednie są w $backup" >"$state/naprawa"
     fi
     export CRYSTAL_SAFE_MODE=1

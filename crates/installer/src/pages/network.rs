@@ -9,10 +9,15 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
     let status = label("", "c-title");
     let (top, inside) = card(tr("Stan połączenia"), "network-wired-symbolic", "teal");
     inside.append(&status);
+    // Powód nieudanego łączenia: osobno, bo odświeżanie listy nadpisuje stan połączenia.
+    let problem = label("", "c-badge-warn");
+    problem.set_visible(false);
+    inside.append(&problem);
     inside.append(&label(tr("Kabel Ethernet łączy się sam. Wi-Fi wybierz z listy."), "c-note"));
     inside.add_css_class("c-pad");
     let list = column(8);
-    let refresh = gtk::Button::builder().label(tr("Odśwież listę")).css_classes(["c-button"]).halign(gtk::Align::End).hexpand(true).build();
+    let refresh = gtk::Button::builder().label(tr("Odśwież listę")).css_classes(["c-button"]).build();
+    let hidden = gtk::Button::builder().label(tr("Ukryta sieć…")).css_classes(["c-button"]).halign(gtk::Align::End).hexpand(true).build();
     body.append(&top);
     // Lista sieci w karcie, która bierze cały środek ekranu.
     let (networks, inside) = card(tr("Sieci Wi-Fi"), "network-wireless-symbolic", "indigo");
@@ -22,6 +27,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
         if let Some(name) = head.last_child().and_downcast::<gtk::Label>() {
             name.set_wrap(false);
         }
+        head.append(&hidden);
         head.append(&refresh);
     }
     list.set_vexpand(true);
@@ -47,7 +53,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
 
     let again: Reload = Rc::default();
     let reload: Rc<dyn Fn()> = {
-        let (status, list, live, again, ui) = (status.clone(), list.clone(), ui.live, again.clone(), ui.clone());
+        let (status, problem, list, live, again, ui) = (status.clone(), problem.clone(), list.clone(), ui.live, again.clone(), ui.clone());
         // Numer ostatniego odświeżenia: starsza, wolniejsza odpowiedź nie nadpisuje nowszej.
         let latest = Rc::new(Cell::new(0u32));
         Rc::new(move || {
@@ -56,14 +62,19 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
             clear(&list);
             list.append(&spinner());
             status.set_label(tr("Sprawdzam połączenie…"));
-            let (status, list, again, ui, latest) = (status.clone(), list.clone(), again.clone(), ui.clone(), latest.clone());
+            let (status, problem, list, again, ui, latest) = (status.clone(), problem.clone(), list.clone(), again.clone(), ui.clone(), latest.clone());
             gtk::glib::spawn_future_local(async move {
-            let scan = gtk::gio::spawn_blocking(|| (system::online(), system::wifi_list(), system::has_wifi())).await;
-            let Ok((online, found, has_wifi)) = scan else { return };
+            let scan = gtk::gio::spawn_blocking(|| (system::connectivity(), system::wifi_list(), system::has_wifi())).await;
+            let Ok((state, found, has_wifi)) = scan else { return };
             if latest.get() != number {
                 return;
             }
-            status.set_label(if online { tr("Połączono z internetem") } else { tr("Brak połączenia") });
+            let online = state == "full";
+            // Komunikat o błędzie łączenia jest ważniejszy niż stan sieci.
+            status.set_label(tr(system::connectivity_text(&state)));
+            if online {
+                problem.set_visible(false);
+            }
             clear(&list);
             if found.is_empty() {
                 let (title, note) = if has_wifi {
@@ -94,7 +105,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
             for w in found {
                 let note = format!("{}{}{}", trf("Sygnał {signal}%", &[("signal", &w.signal.to_string())]), if w.secured { tr(", zabezpieczona") } else { "" }, if w.active { tr(", połączona") } else { "" });
                 let button = choice("network-wireless-symbolic", if w.active { "green" } else { "blue" }, &w.ssid, &note, w.active, None, |_| {});
-                let (again, status, ui) = (again.clone(), status.clone(), ui.clone());
+                let (again, status, problem, ui) = (again.clone(), status.clone(), problem.clone(), ui.clone());
                 button.connect_clicked(move |b| {
                     b.set_active(w.active);
                     if !live {
@@ -102,7 +113,7 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
                         say(&ui, Mood::Listen, tr("Na sucho tylko udaję, że łączę."));
                         return;
                     }
-                    connect_dialog(b, &w.ssid, w.secured, &status, again.borrow().clone());
+                    connect_dialog(b, &w.ssid, w.secured, &status, &problem, again.borrow().clone());
                 });
                 list.append(&button);
             }
@@ -110,6 +121,14 @@ pub(super) fn network(ui: &Rc<Ui>) -> gtk::Box {
         })
     };
     again.replace(Some(reload.clone()));
+    let (u, s, p, r) = (ui.clone(), status.clone(), problem.clone(), reload.clone());
+    hidden.connect_clicked(move |b| {
+        if !u.live {
+            s.set_label(tr("Tryb na sucho: nie zmieniam połączeń"));
+            return;
+        }
+        hidden_dialog(b, &s, &p, r.clone());
+    });
     let r = reload.clone();
     refresh.connect_clicked(move |_| r());
     body.connect_map(move |_| reload());
@@ -122,7 +141,7 @@ fn clear(list: &gtk::Box) {
     }
 }
 
-fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
+fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, problem: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
     let password = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).visible(secured).build();
     let dialog = adw::AlertDialog::new(Some(tr("Połączyć z siecią?")), Some(ssid));
     dialog.set_extra_child(Some(&password));
@@ -131,8 +150,9 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
     if secured {
         dialog.set_focus(Some(&password));
     }
-    let (ssid, status) = (ssid.to_string(), status.clone());
+    let (ssid, status, problem) = (ssid.to_string(), status.clone(), problem.clone());
     dialog.connect_response(Some("yes"), move |_, _| {
+        problem.set_visible(false);
         status.set_label(tr("Łączenie…"));
         let mut argv: Vec<String> = ["nmcli", "--wait", "30"].map(String::from).to_vec();
         if secured {
@@ -143,19 +163,94 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
         // Hasło idzie przez stdin, żeby nie było widać go na liście procesów.
         let stdin = secured.then(|| format!("{}\n", password.text()));
         let rx = spawn(&argv, stdin, &Cancel::default());
-        let (status, reload) = (status.clone(), reload.clone());
+        let (problem, reload, ssid) = (problem.clone(), reload.clone(), ssid.clone());
         gtk::glib::spawn_future_local(async move {
             while let Ok(ev) = rx.recv().await {
                 if let Event::Exit(ok) = ev {
+                    if !ok {
+                        problem.set_label(tr("Nie udało się połączyć. Sprawdź hasło."));
+                        problem.set_visible(true);
+                        // Nieudany profil zostaje z błędnym hasłem, psuje kolejne próby i trafiłby
+                        // do nowego systemu.
+                        if secured {
+                            let forget = ["nmcli", "connection", "delete", "id", ssid.as_str()].map(String::from);
+                            let done = spawn(&forget, None, &Cancel::default());
+                            while let Ok(ev) = done.recv().await {
+                                if matches!(ev, Event::Exit(_)) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     if let Some(r) = &reload {
                         r();
-                    }
-                    if !ok {
-                        status.set_label(tr("Nie udało się połączyć. Sprawdź hasło."));
                     }
                 }
             }
         });
     });
     dialog.present(Some(parent));
+}
+
+/// Sieć, która nie rozgłasza nazwy: trzeba ją wpisać. `device wifi connect … hidden yes` szuka jej
+/// od razu po zleceniu skanu i często nie znajduje, więc zakładamy profil i go włączamy.
+fn hidden_dialog(parent: &gtk::Button, status: &gtk::Label, problem: &gtk::Label, reload: Rc<dyn Fn()>) {
+    let name = gtk::Entry::builder().placeholder_text(tr("Nazwa sieci")).activates_default(true).build();
+    let password = gtk::PasswordEntry::builder().placeholder_text(tr("Hasło (puste, gdy sieć go nie ma)")).show_peek_icon(true).activates_default(true).build();
+    let fields = column(8);
+    fields.append(&name);
+    fields.append(&password);
+    let dialog = adw::AlertDialog::new(Some(tr("Ukryta sieć")), None);
+    dialog.set_extra_child(Some(&fields));
+    dialog.add_responses(&[("no", tr("Anuluj")), ("yes", tr("Połącz"))]);
+    dialog.set_default_response(Some("yes"));
+    dialog.set_focus(Some(&name));
+    let (status, problem) = (status.clone(), problem.clone());
+    dialog.connect_response(Some("yes"), move |_, _| {
+        let (ssid, password) = (name.text().to_string(), password.text().to_string());
+        if ssid.is_empty() {
+            return;
+        }
+        problem.set_visible(false);
+        status.set_label(tr("Łączenie…"));
+        let (problem, reload) = (problem.clone(), reload.clone());
+        gtk::glib::spawn_future_local(async move {
+            let uuid = std::fs::read_to_string("/proc/sys/kernel/random/uuid").unwrap_or_default().trim().to_string();
+            let mut ok = false;
+            // Sieć tylko z WPA3 nie przyjmie „wpa-psk”, więc po porażce próbujemy drugiego sposobu.
+            let kinds: &[Option<&str>] = if password.is_empty() { &[None] } else { &[Some("wpa-psk"), Some("sae")] };
+            for kind in kinds {
+                ok = run(&hidden_profile(&uuid, &ssid, *kind), None).await
+                    && run(&["nmcli", "--wait", "30", "--ask", "connection", "up", "uuid", &uuid].map(String::from), kind.map(|_| format!("{password}\n"))).await;
+                if ok {
+                    break;
+                }
+                run(&["nmcli", "connection", "delete", "uuid", &uuid].map(String::from), None).await;
+            }
+            if !ok {
+                problem.set_label(tr("Nie udało się połączyć. Sprawdź nazwę i hasło."));
+                problem.set_visible(true);
+            }
+            reload();
+        });
+    });
+    dialog.present(Some(parent));
+}
+
+fn hidden_profile(uuid: &str, ssid: &str, key_mgmt: Option<&str>) -> Vec<String> {
+    let mut argv: Vec<String> = ["nmcli", "connection", "add", "type", "wifi", "ifname", "*", "con-name", ssid, "ssid", ssid, "connection.uuid", uuid, "802-11-wireless.hidden", "yes"].map(String::from).to_vec();
+    if let Some(kind) = key_mgmt {
+        argv.extend(["wifi-sec.key-mgmt", kind].map(String::from));
+    }
+    argv
+}
+
+async fn run(argv: &[String], stdin: Option<String>) -> bool {
+    let rx = spawn(argv, stdin, &Cancel::default());
+    while let Ok(ev) = rx.recv().await {
+        if let Event::Exit(ok) = ev {
+            return ok;
+        }
+    }
+    false
 }

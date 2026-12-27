@@ -87,10 +87,18 @@ pub fn install(ui: &Rc<Ui>) {
 
     let write = {
         let log = log.clone();
+        // Jeden znacznik, który zostaje na końcu; nowy na każdą linię zostawałby w buforze na zawsze.
+        let end = log.buffer().create_mark(None, &log.buffer().end_iter(), false);
         move |line: &str| {
             let buffer = log.buffer();
             buffer.insert(&mut buffer.end_iter(), &format!("{line}\n"));
-            log.scroll_to_mark(&buffer.create_mark(None, &buffer.end_iter(), false), 0.0, false, 0.0, 1.0);
+            // Środowisko instalatora żyje w pamięci RAM, więc dziennik nie rośnie bez końca.
+            if buffer.line_count() > 5000
+                && let Some(mut cut) = buffer.iter_at_line(1000)
+            {
+                buffer.delete(&mut buffer.start_iter(), &mut cut);
+            }
+            log.scroll_to_mark(&end, 0.0, false, 0.0, 1.0);
         }
     };
     let rx = if ui.live {

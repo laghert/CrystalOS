@@ -14,11 +14,13 @@ systemctl mask getty@tty1.service
 systemctl set-default graphical.target
 
 label=CrystalOS
-kargs="quiet rhgb root=live:CDLABEL=$label rd.live.image enforcing=0"
+# gpt_auto=0: systemd nie włącza sam partycji swap z dysków komputera. Dysk z włączonym swapem jest
+# „w użyciu”, więc znikał z listy w instalatorze.
+kargs="quiet rhgb root=live:CDLABEL=$label rd.live.image enforcing=0 systemd.gpt_auto=0"
 if [[ ${TEST:-0} == 1 ]]; then
     # Wirtualne radio Wi-Fi i sztuczna bateria do testów bez prawdziwego sprzętu.
     dnf -y install --setopt=install_weak_deps=False dnsmasq "kernel-modules-internal-$(rpm -q --qf '%{VERSION}-%{RELEASE}' kernel-core)" || echo "bez modułów testowych"
-    kargs="root=live:CDLABEL=$label rd.live.image enforcing=0 console=tty0 console=ttyS0,115200"
+    kargs="root=live:CDLABEL=$label rd.live.image enforcing=0 systemd.gpt_auto=0 console=tty0 console=ttyS0,115200"
     printf '[[registry]]\nprefix="ghcr.io/laghert/crystalos"\nlocation="10.0.2.2:5000/crystalos"\ninsecure=true\n' \
         >/etc/containers/registries.conf.d/99-crystalos-test.conf
     mkdir -p /etc/systemd/system/serial-getty@ttyS0.service.d

@@ -49,6 +49,14 @@ pub fn size(mb: u64) -> String {
 
 /// Polski, angielski, niemiecki, ukraiński.
 const TABLE: &[[&str; 4]] = &[
+    ["Ukryta sieć…", "Hidden network…", "Verstecktes Netz…", "Прихована мережа…"],
+    ["Ukryta sieć", "Hidden network", "Verstecktes Netz", "Прихована мережа"],
+    ["Nazwa sieci", "Network name", "Netzwerkname", "Назва мережі"],
+    ["Hasło (puste, gdy sieć go nie ma)", "Password (empty if the network has none)", "Passwort (leer, wenn das Netz keines hat)", "Пароль (порожньо, якщо його немає)"],
+    ["Nie udało się połączyć. Sprawdź nazwę i hasło.", "Could not connect. Check the name and password.", "Verbindung fehlgeschlagen. Name und Passwort prüfen.", "Не вдалося під’єднатися. Перевірте назву й пароль."],
+    ["Masz niemiecką klawiaturę: przed wpisaniem hasła naciśnij dwa razy Alt+Shift. Inaczej „y” i „z” się zamienią i po instalacji hasło nie będzie pasować.", "German keyboard: press Alt+Shift twice before typing the password. Otherwise “y” and “z” swap and the password won’t work after installation.", "Deutsche Tastatur: drücke vor dem Passwort zweimal Alt+Shift. Sonst sind „y“ und „z“ vertauscht und das Passwort passt nach der Installation nicht.", "Німецька клавіатура: перед паролем двічі натисніть Alt+Shift. Інакше «y» і «z» поміняються місцями й пароль не підійде після встановлення."],
+    ["Ta sieć wymaga logowania na stronie (np. w hotelu). Wybierz inną.", "This network needs a sign-in on a web page (for example in a hotel). Choose another one.", "Dieses Netz verlangt eine Anmeldung im Browser (z. B. im Hotel). Wähle ein anderes.", "Ця мережа вимагає входу на вебсторінці (напр. у готелі). Виберіть іншу."],
+    ["Połączono z siecią, ale nie ma z niej internetu", "Connected to the network, but it has no internet", "Mit dem Netz verbunden, aber ohne Internet", "З мережею з’єднано, але інтернету немає"],
     ["W instalatorze Alt+Shift przełącza klawiaturę: PL → US → DE → UA. Sprawdź ją w polu testowym.", "In the installer Alt+Shift switches keyboard: PL → US → DE → UA. Check it in the test field.", "Im Installer wechselt Alt+Shift die Tastatur: PL → US → DE → UA. Im Testfeld prüfen.", "В інсталяторі Alt+Shift перемикає розкладку: PL → US → DE → UA. Перевірте в тестовому полі."],
     ["Wypróbuj: ą ę ł ż y z", "Try: y z @ # ?", "Probier: ä ö ü ß y z", "Спробуйте: є ї і ґ"],
     ["Test klawiatury", "Keyboard test", "Tastaturtest", "Перевірка клавіатури"],
@@ -323,7 +331,7 @@ const TABLE: &[[&str; 4]] = &[
     ["Wybrane: {list}", "Selected: {list}", "Gewählt: {list}", "Вибрано: {list}"],
     ["Zamknę wszystko na klucz.", "I’ll lock everything up.", "Ich schließe alles ab.", "Замкну все на ключ."],
     ["Pamięć wymiany (GB)", "Swap (GB)", "Auslagerung (GB)", "Підкачка (ГБ)"],
-    ["Nie widzę żadnego wolnego dysku.", "I can’t see any free disk.", "Keine freie Festplatte gefunden.", "Вільного диска не видно."],
+    ["Nie widzę żadnego wolnego dysku. Jeśli dysk jest w komputerze, sprawdź w ustawieniach BIOS/UEFI, czy kontroler działa w trybie AHCI (nie „RAID” ani „Intel RST”).", "I can’t see any free disk. If the computer has one, check in the BIOS/UEFI settings that the controller is in AHCI mode (not “RAID” or “Intel RST”).", "Keine freie Festplatte gefunden. Falls eine eingebaut ist, prüfe im BIOS/UEFI, ob der Controller im AHCI-Modus läuft (nicht „RAID“ oder „Intel RST“).", "Вільного диска не видно. Якщо диск є в комп’ютері, перевірте в BIOS/UEFI, чи контролер працює в режимі AHCI (не «RAID» і не «Intel RST»)."],
     ["Ten? Zmierzę go jeszcze raz.", "This one? Let me measure again.", "Diese? Ich messe noch einmal.", "Цей? Виміряю ще раз."],
     ["nic do pobrania", "nothing to download", "nichts zu laden", "нічого завантажувати"],
     ["+{down} do pobrania, +{disk} na dysku", "+{down} download, +{disk} on disk", "+{down} Download, +{disk} belegt", "+{down} завантажити, +{disk} на диску"],

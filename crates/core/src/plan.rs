@@ -21,6 +21,9 @@ pub enum Action {
     EnsureGroup { root: String, group: String },
     /// `openssl passwd` + `chpasswd -e`: hasło idzie wyłącznie przez stdin.
     SetPassword { root: String, user: String, password: String },
+    /// Ustawia powłokę logowania, ale tylko gdy instalowany obraz ją ma. Starszy obraz bez niej
+    /// zostawiłby konto, na które nie da się zalogować.
+    PreferShell { root: String, user: String, shell: String },
     /// Kopiuje profile Wi-Fi z instalatora do nowego systemu.
     CopyNetworks { to: String },
 }
@@ -194,6 +197,9 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     }
     if cfg.disk.passphrase().is_some() {
         kargs.push("rd.luks.name={luks_uuid}=cryptroot".into());
+        // Obraz startowy jest wspólny dla wszystkich i nie zna układu klawiatury, a bez tego
+        // hasło do dysku wpisywałoby się jak na klawiaturze US.
+        kargs.push(format!("vconsole.keymap={}", cfg.keymaps().2));
     }
     if cfg.nvidia {
         kargs.extend(["rd.driver.blacklist=nouveau".into(), "modprobe.blacklist=nouveau".into(), "nvidia-drm.modeset=1".into()]);
@@ -212,17 +218,26 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     // --- Konfiguracja ---
     let d = "{deploy}";
     let lang = &cfg.locale;
-    let kb = &cfg.keyboard;
+    let (kb, kb_options, console) = cfg.keymaps();
+    let (xorg_options, env_options, vc_options) = if kb_options.is_empty() {
+        Default::default()
+    } else {
+        (
+            format!("    Option \"XkbOptions\" \"{kb_options}\"\n"),
+            format!("XKB_DEFAULT_OPTIONS={kb_options}\n"),
+            format!("XKBOPTIONS={kb_options}\n"),
+        )
+    };
     let user = &cfg.user.name;
     let mut conf = vec![
         write(format!("{d}/etc/hostname"), format!("{}\n", cfg.hostname)),
         write(format!("{d}/etc/locale.conf"), format!("LANG={lang}\n")),
-        write(format!("{d}/etc/vconsole.conf"), format!("KEYMAP={kb}\nXKBLAYOUT={kb}\n")),
+        write(format!("{d}/etc/vconsole.conf"), format!("KEYMAP={console}\nXKBLAYOUT={kb}\n{vc_options}")),
         write(
             format!("{d}/etc/X11/xorg.conf.d/00-keyboard.conf"),
-            format!("Section \"InputClass\"\n    Identifier \"keyboard\"\n    MatchIsKeyboard \"on\"\n    Option \"XkbLayout\" \"{kb}\"\nEndSection\n"),
+            format!("Section \"InputClass\"\n    Identifier \"keyboard\"\n    MatchIsKeyboard \"on\"\n    Option \"XkbLayout\" \"{kb}\"\n{xorg_options}EndSection\n"),
         ),
-        write(format!("{d}/etc/environment.d/50-crystalos-keyboard.conf"), format!("XKB_DEFAULT_LAYOUT={kb}\n")),
+        write(format!("{d}/etc/environment.d/50-crystalos-keyboard.conf"), format!("XKB_DEFAULT_LAYOUT={kb}\n{env_options}")),
         Action::Symlink { target: format!("../usr/share/zoneinfo/{}", cfg.timezone), link: format!("{d}/etc/localtime") },
     ];
     let mut useradd = vec![
@@ -237,13 +252,21 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     }
     useradd.push(user);
     conf.push(run(&useradd));
+    conf.push(Action::PreferShell { root: d.into(), user: user.clone(), shell: "/usr/bin/zsh".into() });
     conf.push(Action::SetPassword { root: d.into(), user: user.clone(), password: cfg.user.password.clone() });
 
     let user_home = format!("{HOME}/{user}");
-    conf.push(run(&["cp", "-a", &format!("{d}/etc/skel"), &user_home]));
+    // Katalog domowy może już istnieć (partycja bez formatowania): zwykłe „cp -a skel ~” zrobiłoby
+    // wtedy ~/skel. Kopiujemy zawartość i nie nadpisujemy niczego, co już tam jest.
+    conf.push(run(&["cp", "-a", "--update=none", &format!("{d}/etc/skel/."), &user_home]));
     if cfg.desktop == "crystalde" {
         // Powłoka ma własny układ klawiatury i domyślnie zakłada polski.
-        conf.push(run(&["sed", "-i", &format!("/^terminal = /a xkb_layout = \"{kb}\""), &format!("{user_home}/.config/crystalde/config.toml")]));
+        conf.push(run(&[
+            "sed", "-i",
+            "-e", "/^xkb_layout/d",
+            "-e", &format!("/^\\[general\\]/a xkb_layout = \"{kb}\""),
+            &format!("{user_home}/.config/crystalde/config.toml"),
+        ]));
     }
     conf.push(run(&["chmod", "700", &user_home]));
     conf.push(run(&["chown", "-R", "1000:1000", &user_home]));
@@ -316,6 +339,7 @@ pub fn describe(a: &Action) -> String {
         Action::Symlink { target, link } => format!("ln -sfn {target} {link}"),
         Action::EnsureGroup { group, .. } => format!("grupa {group} w /etc/group"),
         Action::SetPassword { user, .. } => format!("hasło użytkownika {user} (ukryte)"),
+        Action::PreferShell { user, shell, .. } => format!("powłoka {shell} dla {user}, jeśli jest w obrazie"),
         Action::CopyNetworks { to } => format!("kopia profili sieci do {to}"),
     }
 }
@@ -369,6 +393,23 @@ mod tests {
         for v in values {
             assert!(v.split(':').count() <= 4, "systemd odrzuci: {v}");
         }
+    }
+
+    #[test]
+    fn keyboard_reaches_the_disk_password_prompt_and_stays_latin() {
+        let mut cfg = sample();
+        cfg.keyboard = "de".into();
+        assert!(!text(&cfg).contains("vconsole.keymap"), "bez szyfrowania zostaje vconsole.conf");
+        cfg.disk = Disk::Auto { device: "/dev/vda".into(), passphrase: Some("tajne-haslo".into()), swap_gb: 0 };
+        assert!(text(&cfg).contains("vconsole.keymap=de"));
+        cfg.keyboard = "ua".into();
+        assert!(text(&cfg).contains("vconsole.keymap=us"));
+        assert!(text(&cfg).contains("xkb_layout = \"us,ua\""));
+    }
+
+    #[test]
+    fn a_kept_home_directory_gets_the_defaults_inside_it() {
+        assert!(text(&sample()).contains("cp -a --update=none {deploy}/etc/skel/. /run/crystalos/home/ola"));
     }
 
     #[test]

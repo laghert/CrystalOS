@@ -150,12 +150,27 @@ pub fn wifi_list() -> Vec<Wifi> {
     out
 }
 
+/// „full”, „limited”, „portal” albo „none” według NetworkManagera.
+pub fn connectivity() -> String {
+    output(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).trim().to_string()
+}
+
 pub fn has_wifi() -> bool {
     output(&["nmcli", "-t", "-f", "TYPE", "device"]).lines().any(|l| l == "wifi")
 }
 
 pub fn online() -> bool {
-    output(&["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).trim() == "full"
+    connectivity() == "full"
+}
+
+/// Co powiedzieć o takim stanie połączenia.
+pub fn connectivity_text(state: &str) -> &'static str {
+    match state {
+        "full" => "Połączono z internetem",
+        "portal" => "Ta sieć wymaga logowania na stronie (np. w hotelu). Wybierz inną.",
+        "limited" => "Połączono z siecią, ale nie ma z niej internetu",
+        _ => "Brak połączenia",
+    }
 }
 
 /// Otwarte moduły NVIDII obsługują układy od Turinga (GTX 16xx, RTX) w górę; starsze zostają na
