@@ -35,7 +35,6 @@ jobs:
           key: cargo-apps-${{ hashFiles('images/sources.lock') }}
           restore-keys: |
             cargo-apps-
-            cargo-image-
       - run: .github/cargo-cache.sh wczytaj "$RUNNER_TEMP/cargo-cache"
       - name: Zbuduj paczki
         env:
