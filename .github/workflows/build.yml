@@ -102,7 +102,7 @@ jobs:
         if: matrix.flavor == 'final' && steps.cargo.outputs.cache-hit != 'true'
         run: .github/cargo-cache.sh zapisz "$RUNNER_TEMP/cargo-cache"
       - name: Zapisz skompilowane biblioteki
-        if: matrix.flavor == 'final' && steps.cargo.outputs.cache-hit != 'true' && hashFiles('images/sources.lock') != ''
+        if: matrix.flavor == 'final' && steps.cargo.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
