@@ -40,27 +40,29 @@ name = "Sterowniki NVIDIA"
 download = 600
 disk = 1400
 
+# Kontenery: zmierzone na zwykłych obrazach dystrybucji razem z pakietami Distroboxa.
+# AUR razem z base-devel, który lpm doinstaluje przy pierwszym pakiecie.
 [[compat]]
 id = "deb"
 name = "Programy .DEB"
 summary = "Kontener Debian"
-download = 180
-disk = 650
+download = 190
+disk = 850
 
 [[compat]]
 id = "rpm"
 name = "Programy .RPM"
 summary = "Kontener Fedora, poza rdzeniem systemu"
-download = 220
-disk = 700
+download = 280
+disk = 1100
 
 [[compat]]
 id = "aur"
 name = "AUR"
 summary = "Kontener Arch"
 warning = "Dla zaawansowanych: pakiety z AUR tworzą użytkownicy i nikt ich nie weryfikuje."
-download = 450
-disk = 1800
+download = 440
+disk = 2300
 
 [[compat]]
 id = "appimage"
