@@ -14,13 +14,28 @@ pub enum Event {
 
 /// Uchwyt pozwalający przerwać działające polecenie.
 #[derive(Clone, Default)]
-pub struct Cancel(Arc<Mutex<Option<u32>>>);
+pub struct Cancel(Arc<Mutex<Running>>);
+
+#[derive(Default)]
+struct Running {
+    cancelled: bool,
+    pid: Option<u32>,
+}
+
+fn terminate(pid: u32) {
+    // Cała grupa procesów, żeby nie zostały osierocone dzieci (podman, flatpak).
+    let _ = Command::new("kill").args(["-TERM", "--", &format!("-{pid}")]).status();
+}
 
 impl Cancel {
     pub fn cancel(&self) {
-        if let Some(pid) = self.0.lock().expect("mutex").take() {
-            // Cała grupa procesów, żeby nie zostały osierocone dzieci (podman, flatpak).
-            let _ = Command::new("kill").args(["-TERM", "--", &format!("-{pid}")]).status();
+        let pid = {
+            let mut running = self.0.lock().expect("mutex");
+            running.cancelled = true;
+            running.pid.take()
+        };
+        if let Some(pid) = pid {
+            terminate(pid);
         }
     }
 }
@@ -31,13 +46,25 @@ pub fn spawn(argv: &[String], stdin: Option<String>, cancel: &Cancel) -> async_c
     let argv = argv.to_vec();
     let cancel = cancel.clone();
     std::thread::spawn(move || {
+        if cancel.0.lock().expect("mutex").cancelled {
+            let _ = tx.send_blocking(Event::Exit(false));
+            return;
+        }
         let ok = match child(&argv, stdin.is_some()) {
             Err(e) => {
                 let _ = tx.send_blocking(Event::Line(format!("{}: {e}", argv[0])));
                 false
             }
             Ok(mut c) => {
-                *cancel.0.lock().expect("mutex") = Some(c.id());
+                {
+                    // Anulowanie mogło przyjść między sprawdzeniem a startem procesu.
+                    let mut running = cancel.0.lock().expect("mutex");
+                    if running.cancelled {
+                        terminate(c.id());
+                    } else {
+                        running.pid = Some(c.id());
+                    }
+                }
                 if let (Some(data), Some(mut pipe)) = (stdin, c.stdin.take()) {
                     let _ = pipe.write_all(data.as_bytes());
                 }
@@ -53,7 +80,7 @@ pub fn spawn(argv: &[String], stdin: Option<String>, cancel: &Cancel) -> async_c
                 }
                 let status = c.wait();
                 let _ = t.join();
-                cancel.0.lock().expect("mutex").take();
+                cancel.0.lock().expect("mutex").pid = None;
                 status.is_ok_and(|s| s.success())
             }
         };
@@ -128,5 +155,18 @@ impl TaskView {
 impl Default for TaskView {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_cancelled_before_start_never_runs() {
+        let cancel = Cancel::default();
+        cancel.cancel();
+        let rx = spawn(&["true".to_string()], None, &cancel);
+        assert!(matches!(rx.recv_blocking(), Ok(Event::Exit(false))));
     }
 }
