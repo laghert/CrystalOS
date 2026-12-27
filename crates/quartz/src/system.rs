@@ -1,7 +1,78 @@
 //! Odczyt stanu systemu i sprzętu. Bez GTK i bez uprawnień roota, żeby dało się testować.
 
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+
+#[derive(Clone)]
+pub struct Snapshot {
+    /// „26.12.2026, 00:05”.
+    pub date: String,
+    /// Nazwa katalogu migawki, np. „2026-12-26_000500”.
+    pub name: String,
+    /// Katalog domowy tego użytkownika w migawce.
+    pub home: PathBuf,
+}
+
+/// Migawki, w których jest katalog tego użytkownika, od najnowszej.
+pub fn snapshots(root: &Path, home: &Path) -> Vec<Snapshot> {
+    let Some(user) = home.file_name() else { return Vec::new() };
+    let mut out: Vec<Snapshot> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let home = entry.path().join(user);
+            (name.starts_with("20") && home.is_dir()).then(|| Snapshot { date: snapshot_date(&name), name, home })
+        })
+        .collect();
+    out.sort_by(|a, b| b.name.cmp(&a.name));
+    out
+}
+
+fn snapshot_date(name: &str) -> String {
+    let parts = name.split_once('_').and_then(|(day, time)| {
+        let (year, rest) = day.split_once('-')?;
+        let (month, day) = rest.split_once('-')?;
+        Some(format!("{day}.{month}.{year}, {}:{}", time.get(0..2)?, time.get(2..4)?))
+    });
+    parts.unwrap_or_else(|| name.to_string())
+}
+
+/// Kopiuje wybrane rzeczy z migawki do `into/<migawka>/…`, z tym samym układem folderów.
+/// Nigdy nie nadpisuje: kolejna kopia dostaje numer. Zwraca folder z kopiami.
+pub fn restore(snapshot: &Snapshot, chosen: &[PathBuf], into: &Path) -> Result<PathBuf, String> {
+    let folder = into.join(&snapshot.name);
+    for source in chosen {
+        let relative = source
+            .strip_prefix(&snapshot.home)
+            .ok()
+            .filter(|r| !r.as_os_str().is_empty() && r.components().all(|c| matches!(c, Component::Normal(_))))
+            .ok_or_else(|| "Wybierz pliki lub foldery z wnętrza tej migawki.".to_string())?;
+        let mut target = folder.join(relative);
+        let name = target.file_name().unwrap_or_default().to_os_string();
+        let mut n = 1;
+        while target.symlink_metadata().is_ok() {
+            n += 1;
+            let mut numbered = name.clone();
+            numbered.push(format!(" ({n})"));
+            target.set_file_name(numbered);
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let out = Command::new("cp")
+            .args(["-a", "--reflink=auto", "--"])
+            .args([source, &target])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+    }
+    Ok(folder)
+}
 
 #[derive(Debug, Default, Deserialize)]
 pub struct Status {
@@ -248,6 +319,29 @@ mod tests {
         assert!(found[0].advice().unwrap().contains("NVIDIA"));
         assert!(found[1].advice().unwrap().contains("Broadcom"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn restores_beside_and_never_over() {
+        let dir = std::env::temp_dir().join(format!("quartz-migawki-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let home = dir.join("snaps/2026-12-26_000500/ola");
+        std::fs::create_dir_all(home.join("Dokumenty")).unwrap();
+        std::fs::write(home.join("Dokumenty/list.txt"), "stare").unwrap();
+        std::fs::create_dir_all(dir.join("snaps/2026-12-25_000500/inny")).unwrap();
+        let found = super::snapshots(&dir.join("snaps"), Path::new("/var/home/ola"));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].date, "26.12.2026, 00:05");
+        let chosen = [home.join("Dokumenty/list.txt")];
+        let into = dir.join("Przywrócone");
+        let folder = super::restore(&found[0], &chosen, &into).unwrap();
+        super::restore(&found[0], &chosen, &into).unwrap();
+        assert_eq!(std::fs::read_to_string(folder.join("Dokumenty/list.txt")).unwrap(), "stare");
+        assert!(folder.join("Dokumenty/list.txt (2)").exists());
+        assert!(super::restore(&found[0], std::slice::from_ref(&home), &into).is_err());
+        assert!(super::restore(&found[0], &[dir.join("snaps")], &into).is_err());
+        assert!(super::restore(&found[0], &[home.join("../inny")], &into).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

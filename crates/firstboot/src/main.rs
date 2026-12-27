@@ -160,6 +160,10 @@ fn main() -> gtk::glib::ExitCode {
         .into_iter()
         .filter(|j| !state.done.contains(&j.id))
         .collect();
+    // Dla Quartz: czy zostało coś do pobrania (kod wyjścia 0 = tak).
+    if std::env::args().any(|a| a == "--pending") {
+        return if pending.is_empty() { gtk::glib::ExitCode::FAILURE } else { gtk::glib::ExitCode::SUCCESS };
+    }
     if pending.is_empty() || (autostart && state.dismissed) {
         return gtk::glib::ExitCode::SUCCESS;
     }
@@ -226,7 +230,7 @@ fn welcome(
     }
     let names: Vec<&str> = jobs.iter().map(|j| j.title.as_str()).collect();
     let description = format!(
-        "{}{}",
+        "{}{}\n\nPóźniej wrócisz tu z programu Quartz: „Dokończ instalację”.",
         problem.map(|p| format!("{p}\n\n")).unwrap_or_default(),
         names.join(", ")
     );

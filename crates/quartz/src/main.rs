@@ -1,5 +1,6 @@
 //! Quartz: aktualizacje, sprzęt i naprawy w jednym oknie.
 
+mod restore;
 mod system;
 
 use adw::prelude::*;
@@ -11,6 +12,7 @@ use system::{Class, Deployment, Status};
 const HELPER: &str = "/usr/libexec/crystalos/system-action";
 const HEALTH: &str = "/usr/lib/greenboot/check/required.d/50-crystalos.sh";
 const FAILURE: &str = "/var/lib/crystalos/last-failure";
+const FIRSTBOOT: &str = "crystal-firstboot";
 const SKEL: &str = "/etc/skel/.config/crystalde";
 const BLOCKED: &str = "/var/lib/crystalos/update-blocked";
 
@@ -286,6 +288,18 @@ fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         "Aktualizowanie programów",
         app_updates(),
     );
+    // Ekran pierwszego startu po „Nie przypominaj” nie pokazuje się sam; stąd można do niego wrócić.
+    if std::process::Command::new(FIRSTBOOT).arg("--pending").status().is_ok_and(|s| s.success()) {
+        let r = row(
+            &group,
+            "Dokończ instalację",
+            "Nie wszystkie rzeczy wybrane w instalatorze są pobrane.",
+        );
+        button(&r, "Otwórz", None).connect_clicked(|_| {
+            // Odbiornik można porzucić: wątek i tak doczeka końca procesu.
+            drop(spawn(&argv(&[FIRSTBOOT]), None, &Cancel::default()));
+        });
+    }
     group
 }
 
@@ -368,6 +382,13 @@ fn repair_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         "Sprawdzanie systemu",
         vec![argv(&[HEALTH])],
     );
+    let r = row(
+        &group,
+        "Przywróć pliki",
+        "Skasowane lub zmienione pliki z codziennych migawek.",
+    );
+    let w = win.clone();
+    button(&r, "Pokaż", None).connect_clicked(move |_| restore::open(&w));
     let r = row(
         &group,
         "Przywróć domyślny pulpit",
