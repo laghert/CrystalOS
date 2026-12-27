@@ -11,6 +11,7 @@ use system::{Class, Deployment, Status};
 const HELPER: &str = "/usr/libexec/crystalos/system-action";
 const HEALTH: &str = "/usr/lib/greenboot/check/required.d/50-crystalos.sh";
 const FAILURE: &str = "/var/lib/crystalos/last-failure";
+const SKEL: &str = "/etc/skel/.config/crystalde";
 const BLOCKED: &str = "/var/lib/crystalos/update-blocked";
 
 struct Win {
@@ -112,7 +113,9 @@ fn run(win: &Rc<Win>, title: &'static str, commands: &[Vec<String>]) {
         .build();
     let cancel = Cancel::default();
     let shown = page(title, &clamp);
-    // Cofnięcie się ze strony postępu przerywa polecenie, a strona główna czyta stan od nowa.
+    // Przerwana aktualizacja (zwłaszcza oprogramowania sprzętu) może narobić szkód, więc dopóki
+    // coś działa, nie da się cofnąć.
+    shown.set_can_pop(false);
     let (c, w) = (cancel.clone(), win.clone());
     shown.connect_hidden(move |_| {
         c.cancel();
@@ -120,25 +123,32 @@ fn run(win: &Rc<Win>, title: &'static str, commands: &[Vec<String>]) {
     });
     win.nav.push(&shown);
     let commands = commands.to_vec();
+    let restart = commands.iter().any(|c| c.iter().any(|a| a == HELPER));
     glib_spawn(async move {
+        let mut failed = false;
         for (i, command) in commands.iter().enumerate() {
             progress.set_step(title, i as f64 / commands.len() as f64);
             let rx = spawn(command, None, &cancel);
             while let Ok(event) = rx.recv().await {
                 match event {
                     Event::Line(line) => progress.log(&line),
-                    Event::Exit(true) => break,
-                    Event::Exit(false) => {
-                        progress.set_step(
-                            "Nie udało się. Szczegóły poniżej.",
-                            i as f64 / commands.len() as f64,
-                        );
-                        return;
+                    Event::Exit(ok) => {
+                        // Błąd jednego źródła (np. Flatpak bez sieci) nie pomija pozostałych.
+                        failed |= !ok;
+                        break;
                     }
                 }
             }
         }
-        progress.set_step("Gotowe", 1.0);
+        if failed {
+            progress.set_step("Nie udało się. Szczegóły poniżej.", 1.0);
+            progress.show_log();
+        } else if restart {
+            progress.set_step("Gotowe. Nowa wersja zacznie działać po ponownym uruchomieniu.", 1.0);
+        } else {
+            progress.set_step("Gotowe", 1.0);
+        }
+        shown.set_can_pop(true);
     });
 }
 
@@ -159,16 +169,29 @@ fn describe(d: &Deployment) -> String {
 
 fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("System").build();
-    let status = match Status::read() {
-        Ok(s) => s,
-        Err(e) => {
-            row(&group, "Nie można odczytać stanu systemu", &e);
-            return group;
+    // „rpm-ostree status” potrafi trwać kilka sekund (budzi usługę), a okno ma się pokazać od razu.
+    let waiting = adw::ActionRow::builder().title("Sprawdzam stan systemu…").build();
+    group.add(&waiting);
+    let (win, shown) = (win.clone(), group.clone());
+    glib_spawn(async move {
+        let status = gtk::gio::spawn_blocking(Status::read)
+            .await
+            .unwrap_or_else(|_| Err("Odczyt stanu systemu się przerwał.".into()));
+        shown.remove(&waiting);
+        match status {
+            Ok(status) => fill_system(&win, &shown, &status),
+            Err(e) => {
+                row(&shown, "Nie można odczytać stanu systemu", &e);
+            }
         }
-    };
+    });
+    group
+}
+
+fn fill_system(win: &Rc<Win>, group: &adw::PreferencesGroup, status: &Status) {
     if let Ok(failure) = std::fs::read_to_string(FAILURE) {
         let r = row(
-            &group,
+            group,
             "Ostatnia aktualizacja została cofnięta",
             failure.trim(),
         );
@@ -176,13 +199,13 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
     }
     if let Some(d) = status.booted() {
         row(
-            &group,
+            group,
             "Zainstalowana wersja",
             &format!("{}\n{}", describe(d), d.image()),
         );
     }
     if let Some(d) = status.staged() {
-        let r = row(&group, "Nowa wersja czeka na restart", &describe(d));
+        let r = row(group, "Nowa wersja czeka na restart", &describe(d));
         action(
             win,
             &r,
@@ -192,7 +215,7 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         );
     }
     let r = row(
-        &group,
+        group,
         "Aktualizacja systemu",
         "Pobiera nową wersję. Zacznie działać po restarcie.",
     );
@@ -212,7 +235,7 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
             "Zostają przy aktualizacjach. Gdy któryś je zablokuje, tu go usuniesz."
         };
         let r = row(
-            &group,
+            group,
             &format!("Doinstalowane pakiety: {}", extra.join(", ")),
             note,
         );
@@ -238,7 +261,7 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         });
     }
     if let Some(d) = status.previous() {
-        let r = row(&group, "Wróć do poprzedniej wersji", &describe(d));
+        let r = row(group, "Wróć do poprzedniej wersji", &describe(d));
         action(
             win,
             &r,
@@ -247,7 +270,6 @@ fn system_group(win: &Rc<Win>) -> adw::PreferencesGroup {
             vec![helper("rollback")],
         );
     }
-    group
 }
 
 fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
@@ -314,10 +336,16 @@ fn hardware_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         &r,
         "Sprawdź",
         "Aktualizowanie oprogramowania sprzętu",
-        vec![
-            argv(&["fwupdmgr", "refresh", "--force"]),
-            argv(&["fwupdmgr", "update", "--assume-yes", "--no-reboot-check"]),
-        ],
+        // Kod 2 znaczy u fwupdmgr „nie ma nic do zrobienia”, a nie błąd.
+        ["refresh --force", "update --assume-yes --no-reboot-check"]
+            .map(|args| {
+                argv(&[
+                    "sh",
+                    "-c",
+                    &format!("fwupdmgr {args}; c=$?; [ $c -eq 2 ] || exit $c"),
+                ])
+            })
+            .to_vec(),
     );
     group
 }
@@ -356,7 +384,7 @@ fn repair_group(win: &Rc<Win>) -> adw::PreferencesGroup {
         dialog.connect_response(Some("yes"), move |_, _| {
             let config = gtk::glib::user_config_dir();
             let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
-            let (title, body) = match system::reset_desktop(&config, stamp) {
+            let (title, body) = match system::reset_desktop(&config, Path::new(SKEL), stamp) {
                 Ok(Some(backup)) => (
                     "Przywrócono",
                     format!(

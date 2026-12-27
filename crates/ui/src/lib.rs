@@ -107,6 +107,7 @@ pub struct TaskView {
     title: gtk::Label,
     bar: gtk::ProgressBar,
     log: gtk::TextView,
+    details: gtk::Expander,
 }
 
 impl TaskView {
@@ -126,7 +127,12 @@ impl TaskView {
         root.append(&title);
         root.append(&bar);
         root.append(&details);
-        TaskView { root, title, bar, log }
+        TaskView { root, title, bar, log, details }
+    }
+
+    /// Po błędzie dziennik ma być od razu widoczny.
+    pub fn show_log(&self) {
+        self.details.set_expanded(true);
     }
 
     pub fn set_step(&self, title: &str, fraction: f64) {

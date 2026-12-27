@@ -164,14 +164,37 @@ pub fn devices(pci: &Path) -> Vec<Device> {
         .collect()
 }
 
-/// Odkłada ustawienia pulpitu do kopii. Zwraca jej ścieżkę albo `None`, gdy nie było czego ruszać.
-pub fn reset_desktop(config: &Path, stamp: u64) -> std::io::Result<Option<std::path::PathBuf>> {
+/// Odkłada ustawienia pulpitu do kopii i kładzie domyślne CrystalOS z `skel`. Zwraca ścieżkę
+/// kopii albo `None`, gdy nie było czego ruszać.
+pub fn reset_desktop(
+    config: &Path,
+    skel: &Path,
+    stamp: u64,
+) -> std::io::Result<Option<std::path::PathBuf>> {
     let current = config.join("crystalde");
     if !current.is_dir() {
         return Ok(None);
     }
     let backup = config.join(format!("crystalde.kopia-{stamp}"));
-    std::fs::rename(current, &backup)?;
+    std::fs::rename(&current, &backup)?;
+    // Układ klawiatury zostaje: po resecie do „pl” np. niemieckiego hasła nie dałoby się wpisać.
+    let keyboard = std::fs::read_to_string(backup.join("config.toml"))
+        .unwrap_or_default()
+        .lines()
+        .find(|l| l.starts_with("xkb_layout"))
+        .map(str::to_string);
+    let mut defaults = std::fs::read_to_string(skel.join("config.toml")).unwrap_or_default();
+    if let Some(line) = keyboard {
+        if let Some(at) = defaults.find("[general]\n") {
+            defaults.insert_str(at + "[general]\n".len(), &format!("{line}\n"));
+        } else {
+            defaults.push_str(&format!("[general]\n{line}\n"));
+        }
+    }
+    if !defaults.is_empty() {
+        std::fs::create_dir_all(&current)?;
+        std::fs::write(current.join("config.toml"), defaults)?;
+    }
     Ok(Some(backup))
 }
 
@@ -228,16 +251,21 @@ mod tests {
     }
 
     #[test]
-    fn reset_keeps_a_copy() {
+    fn reset_keeps_a_copy_and_the_keyboard() {
         let dir = std::env::temp_dir().join(format!("quartz-reset-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("crystalde")).unwrap();
-        std::fs::write(dir.join("crystalde/config.toml"), "x").unwrap();
-        let backup = reset_desktop(&dir, 7).unwrap().unwrap();
+        let (skel, user) = (dir.join("skel"), dir.join("home"));
+        std::fs::create_dir_all(&skel).unwrap();
+        std::fs::create_dir_all(user.join("crystalde")).unwrap();
+        std::fs::write(skel.join("config.toml"), "[general]\nterminal = \"lterm.desktop\"\n").unwrap();
+        let broken = "[general]\nxkb_layout = \"de\"\nbroken";
+        std::fs::write(user.join("crystalde/config.toml"), broken).unwrap();
+        let backup = reset_desktop(&user, &skel, 7).unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(backup.join("config.toml")).unwrap(), broken);
         assert_eq!(
-            std::fs::read_to_string(backup.join("config.toml")).unwrap(),
-            "x"
+            std::fs::read_to_string(user.join("crystalde/config.toml")).unwrap(),
+            "[general]\nxkb_layout = \"de\"\nterminal = \"lterm.desktop\"\n"
         );
-        assert_eq!(reset_desktop(&dir, 8).unwrap(), None);
+        assert_eq!(reset_desktop(&dir.join("pusty"), &skel, 8).unwrap(), None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
