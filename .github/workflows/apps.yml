@@ -40,9 +40,9 @@ jobs:
           for app in $(cat images/build/overlay-apps); do
               # shellcheck disable=SC2086 # flagi mają się rozdzielić na słowa
               sudo --preserve-env=SOURCES_TOKEN podman build $flags -f images/Containerfile \
-                  --secret id=github_token,env=SOURCES_TOKEN --target "app-$app" -t "app-$app" .
+                  --secret id=github_token,env=SOURCES_TOKEN --target "app-$app" -t "localhost/app-${app,,}" .
               commit=$(grep "^$app|" images/sources.lock | cut -d'|' -f3)
-              id=$(sudo podman create "app-$app" true)
+              id=$(sudo podman create "localhost/app-${app,,}" true)
               rm -rf out && mkdir out
               sudo podman cp "$id:/out/." out
               sudo podman rm "$id" >/dev/null
