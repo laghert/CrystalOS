@@ -74,9 +74,6 @@ LStore)
 lpm)
     cargo_build /src/lpm --locked
     install -Dm755 "$(bin lpm lpm)" $OUT/usr/bin/lpm
-    # apps-update porównuje to z wydaniami; samego programu nie zapyta, bo może go przesłaniać nakładka.
-    mkdir -p $OUT/usr/share/crystalos/versions
-    "$(bin lpm lpm)" --version | awk '{print $2}' >$OUT/usr/share/crystalos/versions/lpm
     ;;
 Amethyst)
     cargo_build /src/Amethyst --locked
@@ -102,3 +99,7 @@ CrystalOS)
     exit 2
     ;;
 esac
+
+# apps-update porównuje ten commit ze spisem paczek: inny i nowszy trafia do nakładki.
+mkdir -p $OUT/usr/share/crystalos/apps
+awk -F'|' -v n="$1" '$1 == n { print $3 }' /ctx/sources.lock >"$OUT/usr/share/crystalos/apps/$1"

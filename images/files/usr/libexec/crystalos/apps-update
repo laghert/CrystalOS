@@ -1,61 +1,88 @@
 #!/usr/bin/bash
-# Nowsze wersje naszych programów prosto z wydań na GitHubie, bez nowego obrazu: nakładka
-# systemd-sysext na /usr. Obraz nowszy od nakładki wygrywa i wtedy nakładka znika.
+# Nowsze wersje naszych programów prosto z wydania „programy” na GitHubie, bez nowego obrazu:
+# nakładka systemd-sysext na /usr. Obraz nowszy od nakładki wygrywa i wtedy nakładka znika.
 # --prune: tylko to sprzątanie, bez sieci (po starcie).
 set -euo pipefail
 ext=${CRYSTALOS_EXT:-/var/lib/extensions/crystalos-apps}
-versions=${CRYSTALOS_VERSIONS:-/usr/share/crystalos/versions}
-releases=${CRYSTALOS_RELEASES:-https://github.com/laghert/lpm/releases}
+apps=${CRYSTALOS_APPS:-/usr/share/crystalos/apps}
+release=${CRYSTALOS_RELEASE:-https://github.com/laghert/CrystalOS/releases/download/programy}
 
-newer() { # czy $1 jest nowsza niż $2
-    [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]
-}
-
-[[ -f $versions/lpm ]] || exit 0 # obraz sprzed nakładek
-image=$(cat "$versions/lpm")
-overlay=$(cat "$ext/version" 2>/dev/null || true)
-if [[ -n $overlay ]] && ! newer "$overlay" "$image"; then
+drop() {
+    [[ -d $ext ]] || return 0
     rm -rf "$ext"
     systemd-sysext refresh
-    overlay=
+}
+fetch() { curl -fsSL --proto '=https' -o "$2" "$release/$1"; }
+die() {
+    echo "$1" >&2
+    exit 1
+}
+
+[[ -f $apps/.time ]] || exit 0 # obraz sprzed nakładek
+image_time=$(<"$apps/.time")
+if [[ -f $ext/state ]]; then
+    read -r _ overlay_time <"$ext/state"
+    ((overlay_time > image_time)) || drop
 fi
 [[ ${1:-} != --prune ]] || exit 0
 
-# Przekierowanie „latest” zamiast API: bez limitu zapytań i bez czytania JSON-a.
-page=$(curl -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$releases/latest")
-latest=${page##*/v}
-if [[ ! $latest =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
-    echo "Nie udało się odczytać najnowszej wersji lpm." >&2
-    exit 1
-fi
-current=${overlay:-$image}
-if ! newer "$latest" "$current"; then
-    echo "lpm $current: nie ma nowszej wersji."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fetch manifest.txt "$tmp/manifest"
+read -r key time <"$tmp/manifest"
+[[ $key == time && $time =~ ^[0-9]+$ ]] || die "Spis programów jest uszkodzony, nic nie zmieniam."
+if ((time <= image_time)); then
+    echo "Programy: obraz ma najnowsze wersje."
     exit 0
 fi
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-for file in lpm lpm.sha256; do
-    curl -fsSL --proto '=https' -o "$tmp/$file" "$releases/download/v$latest/$file"
-done
-(cd "$tmp" && sha256sum --check --status lpm.sha256) || {
-    echo "Pobrany lpm ma złą sumę kontrolną, nie instaluję." >&2
-    exit 1
-}
-
+wanted=()
 new=$tmp/ext
-install -Dm755 "$tmp/lpm" "$new/usr/bin/lpm"
+mkdir -p "$new"
+echo "time $time" >"$new/state"
+while read -r key name commit sum; do
+    [[ $key == app ]] || continue
+    [[ $name =~ ^[A-Za-z0-9]+$ && $commit =~ ^[0-9a-f]{40}$ && $sum =~ ^[0-9a-f]{64}$ ]] ||
+        die "Spis programów jest uszkodzony, nic nie zmieniam."
+    [[ $(cat "$apps/$name" 2>/dev/null) != "$commit" ]] || continue
+    wanted+=("$name $commit $sum")
+    echo "$name $commit" >>"$new/state"
+done <"$tmp/manifest"
+
+if ((${#wanted[@]} == 0)); then
+    drop
+    echo "Programy: obraz ma najnowsze wersje."
+    exit 0
+fi
+if [[ -f $ext/state ]] && cmp -s <(tail -n +2 "$ext/state") <(tail -n +2 "$new/state"); then
+    echo "Programy: nie ma nowszych wersji."
+    exit 0
+fi
+
+for app in "${wanted[@]}"; do
+    read -r name commit sum <<<"$app"
+    file=$name-$commit.tar.gz
+    fetch "$file" "$tmp/$file"
+    echo "$sum  $tmp/$file" | sha256sum --check --status || die "Paczka $name ma złą sumę kontrolną, nic nie zmieniam."
+    # Tylko /usr: nakładka i tak nie widzi nic więcej.
+    if tar -tzf "$tmp/$file" | grep -vqE '^\./(usr/.*)?$' || tar -tzf "$tmp/$file" | grep -q '\.\./'; then
+        die "Paczka $name ma pliki poza /usr, nic nie zmieniam."
+    fi
+    tar -xzf "$tmp/$file" --no-same-owner -C "$new"
+    echo "$name: nowa wersja ${commit:0:7}"
+done
+
 mkdir -p "$new/usr/lib/extension-release.d"
 echo 'ID=_any' >"$new/usr/lib/extension-release.d/extension-release.crystalos-apps"
-echo "$latest" >"$new/version"
+chmod 755 "$new"
 rm -rf "$ext"
 mkdir -p "$(dirname "$ext")"
 mv "$new" "$ext"
-# Bez etykiety programu SELinux traktowałby plik z /var jak dane.
+# Bez właściwych etykiet SELinux traktowałby pliki z /var jak dane.
 if command -v chcon >/dev/null; then
-    chcon -R -t bin_t "$ext/usr/bin" || true
+    chcon -R -t usr_t "$ext/usr" || true
+    [[ ! -d $ext/usr/bin ]] || chcon -R -t bin_t "$ext/usr/bin" || true
     chcon -R -t lib_t "$ext/usr/lib" || true
 fi
 systemd-sysext refresh
-echo "Zaktualizowano lpm: $current → $latest. Działa od razu."
+echo "Programy zaktualizowane. Uruchom je ponownie."

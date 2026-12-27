@@ -143,6 +143,9 @@ COPY --from=app-Amethyst /out /out
 COPY --from=app-WhiteSur /out /out
 COPY --from=app-CrystalOS /out /out
 RUN bash /ctx/build/image.sh "${DESKTOP}" && rm -rf /ctx /out
+# Czas przypiętych wersji (commit repozytorium): starsze paczki nie przesłonią tego obrazu.
+ARG BUILD_TIME=0
+RUN mkdir -p /usr/share/crystalos/apps && echo "${BUILD_TIME}" >/usr/share/crystalos/apps/.time
 ARG VERSION=lokalna
 LABEL org.opencontainers.image.title="CrystalOS" org.opencontainers.image.version="${VERSION}" containers.bootc=1
 

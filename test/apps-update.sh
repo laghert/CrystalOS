@@ -4,18 +4,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/versions" "$T/rel"
-export CRYSTALOS_EXT=$T/extensions/crystalos-apps CRYSTALOS_VERSIONS=$T/versions FAKE=$T PATH="$T/bin:$PATH"
+mkdir -p "$T/bin" "$T/apps" "$T/rel"
+export CRYSTALOS_EXT=$T/extensions/crystalos-apps CRYSTALOS_APPS=$T/apps FAKE=$T PATH="$T/bin:$PATH"
 
 cat >"$T/bin/curl" <<'CURL'
 #!/usr/bin/bash
 url=${!#}
 while (($#)); do [[ $1 == -o ]] && out=$2; shift; done
-if [[ $url == */latest ]]; then
-    printf 'https://github.com/x/lpm/releases/tag/v%s' "$(cat "$FAKE/latest")"
-else
-    cp "$FAKE/rel/${url##*/}" "$out"
-fi
+cp "$FAKE/rel/${url##*/}" "$out"
 CURL
 printf '#!/usr/bin/bash\n' >"$T/bin/systemd-sysext"
 printf '#!/usr/bin/bash\n' >"$T/bin/chcon"
@@ -23,29 +19,41 @@ chmod +x "$T/bin/"*
 
 run() { "$ROOT/images/files/usr/libexec/crystalos/apps-update" "$@"; }
 fail() { echo "BŁĄD: $1" >&2; exit 1; }
-release() {
-    echo "$1" >"$T/latest"
-    echo "program $1" >"$T/rel/lpm"
-    (cd "$T/rel" && sha256sum lpm >lpm.sha256)
+sha() { printf "$1%.0s" {1..40}; }
+release() { # czas, commit lpm, commit LTerm
+    echo "time $1" >"$T/rel/manifest.txt"
+    local pair name commit
+    for pair in "lpm $2" "LTerm $3"; do
+        read -r name commit <<<"$pair"
+        rm -rf "$T/out" && mkdir -p "$T/out/usr/bin"
+        echo "$commit" >"$T/out/usr/bin/$name"
+        tar -C "$T/out" -czf "$T/rel/$name-$commit.tar.gz" .
+        echo "app $name $commit $(sha256sum "$T/rel/$name-$commit.tar.gz" | cut -d' ' -f1)" >>"$T/rel/manifest.txt"
+    done
 }
+has() { [[ -e $CRYSTALOS_EXT/usr/bin/$1 ]]; }
 
-echo 0.1.0 >"$T/versions/lpm"
-release 0.1.0
+echo 100 >"$T/apps/.time"
+sha a >"$T/apps/lpm"
+sha b >"$T/apps/LTerm"
+
+release 90 "$(sha c)" "$(sha d)"
 run >/dev/null
-[[ ! -e $CRYSTALOS_EXT ]] || fail "nakładka mimo tej samej wersji"
+[[ ! -e $CRYSTALOS_EXT ]] || fail "starszy spis przesłonił obraz"
 
-release 0.1.10
+release 200 "$(sha c)" "$(sha b)"
 run >/dev/null
-[[ $(cat "$CRYSTALOS_EXT/usr/bin/lpm") == "program 0.1.10" ]] || fail "brak nowszej wersji"
+has lpm || fail "brak nowego programu"
+! has LTerm || fail "niezmieniony program w nakładce"
 
-release 0.2.0
-echo podmiana >"$T/rel/lpm"
+release 300 "$(sha e)" "$(sha f)"
+echo podmiana >"$T/rel/LTerm-$(sha f).tar.gz"
 ! run >/dev/null 2>&1 || fail "przyjęta zła suma"
-[[ $(cat "$CRYSTALOS_EXT/version") == 0.1.10 ]] || fail "zła suma zepsuła nakładkę"
+[[ $(cat "$CRYSTALOS_EXT/usr/bin/lpm") == "$(sha c)" ]] || fail "zła suma zepsuła nakładkę"
 
 run --prune
-[[ -e $CRYSTALOS_EXT ]] || fail "sprzątanie usunęło nowszą nakładkę"
-echo 0.1.10 >"$T/versions/lpm"
+has lpm || fail "sprzątanie usunęło nowszą nakładkę"
+echo 200 >"$T/apps/.time"
 run --prune
 [[ ! -e $CRYSTALOS_EXT ]] || fail "nakładka nie ustąpiła obrazowi"
 echo "apps-update: OK"

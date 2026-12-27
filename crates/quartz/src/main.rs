@@ -255,7 +255,7 @@ fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
     let r = row(
         &group,
         "Aktualizacje programów",
-        "lpm, Flatpak oraz programy zainstalowane przez Amethyst.",
+        "Programy CrystalOS, Flatpak oraz programy zainstalowane przez Amethyst.",
     );
     action(
         win,
