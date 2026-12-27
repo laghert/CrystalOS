@@ -43,7 +43,8 @@ jobs:
                   --secret id=github_token,env=SOURCES_TOKEN --target "app-$app" -t "localhost/app-${app,,}" .
               commit=$(grep "^$app|" images/sources.lock | cut -d'|' -f3)
               id=$(sudo podman create "localhost/app-${app,,}" true)
-              rm -rf out && mkdir out
+              sudo rm -rf out # pliki z kontenera należą do roota
+              mkdir out
               sudo podman cp "$id:/out/." out
               sudo podman rm "$id" >/dev/null
               file=$app-$commit.tar.gz
