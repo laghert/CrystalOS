@@ -21,6 +21,9 @@ pub enum Action {
     EnsureGroup { root: String, group: String },
     /// `openssl passwd` + `chpasswd -e`: hasło idzie wyłącznie przez stdin.
     SetPassword { root: String, user: String, password: String },
+    /// Ustawia powłokę logowania, ale tylko gdy instalowany obraz ją ma. Starszy obraz bez niej
+    /// zostawiłby konto, na które nie da się zalogować.
+    PreferShell { root: String, user: String, shell: String },
     /// Kopiuje profile Wi-Fi z instalatora do nowego systemu.
     CopyNetworks { to: String },
 }
@@ -249,6 +252,7 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     }
     useradd.push(user);
     conf.push(run(&useradd));
+    conf.push(Action::PreferShell { root: d.into(), user: user.clone(), shell: "/usr/bin/zsh".into() });
     conf.push(Action::SetPassword { root: d.into(), user: user.clone(), password: cfg.user.password.clone() });
 
     let user_home = format!("{HOME}/{user}");
@@ -335,6 +339,7 @@ pub fn describe(a: &Action) -> String {
         Action::Symlink { target, link } => format!("ln -sfn {target} {link}"),
         Action::EnsureGroup { group, .. } => format!("grupa {group} w /etc/group"),
         Action::SetPassword { user, .. } => format!("hasło użytkownika {user} (ukryte)"),
+        Action::PreferShell { user, shell, .. } => format!("powłoka {shell} dla {user}, jeśli jest w obrazie"),
         Action::CopyNetworks { to } => format!("kopia profili sieci do {to}"),
     }
 }

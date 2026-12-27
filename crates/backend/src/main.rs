@@ -330,6 +330,15 @@ fn run_action(a: &Action, cfg: &InstallConfig, vars: &mut HashMap<&'static str, 
             let argv: Vec<String> = ["chpasswd", "--root", &root, "--encrypted"].iter().map(|s| s.to_string()).collect();
             command(&argv, Some(&format!("{user}:{hash}\n")))
         }
+        Action::PreferShell { root, user, shell } => {
+            let root = x(root)?;
+            if !Path::new(&format!("{root}{shell}")).exists() {
+                log(format!("obraz nie ma {shell}, zostaje /bin/bash"));
+                return Ok(());
+            }
+            let argv = ["usermod", "--root", &root, "--shell", shell, user].map(String::from);
+            command(&argv, None)
+        }
         Action::CopyNetworks { to } => {
             let to = x(to)?;
             let from = "/etc/NetworkManager/system-connections";

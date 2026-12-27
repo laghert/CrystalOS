@@ -1,0 +1,68 @@
+# Domyślna konfiguracja zsh w CrystalOS. Bez frameworków, żeby terminal otwierał się od razu.
+# Zmiany dopisuj w ~/.zshrc: ten plik podmienia aktualizacja systemu.
+[[ -o interactive ]] || return 0
+
+# Historia wspólna dla wszystkich okien; polecenie zaczęte spacją do niej nie trafia.
+HISTFILE=${HISTFILE:-$HOME/.zsh_history}
+HISTSIZE=20000
+SAVEHIST=20000
+setopt share_history hist_ignore_all_dups hist_ignore_space hist_reduce_blanks
+# „cd” można pominąć, a wklejone polecenia z komentarzem (#) działają.
+setopt auto_cd interactive_comments no_beep
+
+# Dopełnianie Tabem: menu ze strzałkami, wielkość liter bez znaczenia.
+autoload -Uz compinit
+() {
+    local cache=${XDG_CACHE_HOME:-$HOME/.cache}/zsh
+    [[ -d $cache ]] || mkdir -p $cache
+    compinit -d $cache/zcompdump
+}
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+(( $+commands[dircolors] )) && eval "$(dircolors -b)"
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+
+# Klawisze działają jak w innych programach; strzałki szukają w historii po początku polecenia.
+bindkey -e
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search    '^[OA' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search  '^[OB' down-line-or-beginning-search
+bindkey '^[[H' beginning-of-line  '^[OH' beginning-of-line  '^[[1~' beginning-of-line
+bindkey '^[[F' end-of-line        '^[OF' end-of-line        '^[[4~' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word    '^[[1;5D' backward-word
+
+# Zachęta: katalog, gałąź gita, a po błędzie czerwona strzałka i kod po prawej.
+autoload -Uz vcs_info add-zsh-hook
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' formats ' %F{blue}%b%f'
+zstyle ':vcs_info:git:*' actionformats ' %F{blue}%b (%a)%f'
+add-zsh-hook precmd vcs_info
+setopt prompt_subst
+PROMPT='${SSH_CONNECTION:+%F{yellow\}%n@%m%f }${CONTAINER_ID:+%F{yellow\}[$CONTAINER_ID]%f }%B%F{magenta}%~%f%b${vcs_info_msg_0_} %(?.%F{cyan}.%F{red})❯%f '
+RPROMPT='%(?..%F{red}błąd %?%f)'
+
+alias ls='ls --color=auto'
+alias ll='ls -lh'
+alias la='ls -lhA'
+alias grep='grep --color=auto'
+
+# Zamiast samego „command not found”: co można zrobić.
+if [[ -z ${CONTAINER_ID:-} ]]; then
+    command_not_found_handler() {
+        print -ru2 -- "Nie ma polecenia „$1”. Programy doinstalujesz w LStore."
+        return 127
+    }
+fi
+
+# Szara podpowiedź z historii (strzałka w prawo ją przyjmuje) i kolorowanie składni.
+# Kolorowanie musi być wczytane na końcu.
+() {
+    local file
+    for file in /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+        /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
+        [[ -r $file ]] && source $file
+    done
+}
