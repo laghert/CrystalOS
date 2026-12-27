@@ -35,6 +35,7 @@ systemctl enable crystalos-home-snapshot.timer
 # Aktualizacje pobiera tylko nasza usługa (omija wersje, które nie wystartowały). Timer bootc
 # potrafi sam restartować komputer.
 systemctl enable crystalos-update.timer
+systemctl enable systemd-sysext.service crystalos-apps-prune.service
 systemctl enable crystalos-flatpaks.service
 systemctl --global enable crystalos-update-notify.timer
 systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer

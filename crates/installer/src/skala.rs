@@ -4,7 +4,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{glib, gsk};
 
-const DESIGN: (f32, f32) = (1280.0, 800.0);
+const DESIGN: (f32, f32) = (1200.0, 750.0);
 
 /// Powiększenie dla okna `w`×`h`. Poniżej 0,8 litery byłyby nieczytelne.
 pub fn factor(w: f32, h: f32) -> f32 {
@@ -70,8 +70,8 @@ mod tests {
 
     #[test]
     fn grows_with_the_screen_but_stays_readable() {
-        assert_eq!(factor(1280.0, 800.0), 1.0);
-        assert_eq!(factor(2560.0, 1440.0), 1.8);
+        assert_eq!(factor(1200.0, 750.0), 1.0);
+        assert_eq!(factor(2400.0, 1500.0), 2.0);
         assert_eq!(factor(800.0, 600.0), 0.8);
     }
 }

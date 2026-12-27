@@ -277,7 +277,7 @@ fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
     let r = row(
         &group,
         "Aktualizacje programów",
-        "Flatpak oraz programy zainstalowane przez Amethyst.",
+        "Programy CrystalOS, Flatpak oraz programy zainstalowane przez Amethyst.",
     );
     action(
         win,
@@ -291,6 +291,7 @@ fn apps_group(win: &Rc<Win>) -> adw::PreferencesGroup {
 
 fn app_updates() -> Vec<Vec<String>> {
     vec![
+        helper("apps-update"),
         argv(&["flatpak", "update", "--noninteractive"]),
         argv(&["amethyst", "update"]),
     ]

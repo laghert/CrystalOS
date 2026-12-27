@@ -68,3 +68,37 @@ window.t-xp button.c-button.go { box-shadow: inset 0 0 0 2px #9ab5ec; }
 .t-xp .c-chip { background: #ffffff; border: 1px solid #c8c7b8; }
 .t-xp .c-log { background: #ffffff; color: #000000; }
 .t-xp .c-games { background: #ece9d8; color: #000000; border: 4px solid #0453e0; border-radius: 10px; box-shadow: 4px 6px 20px rgba(0, 0, 0, 0.5); }
+.t-xp .c-panel { background: #ffffff; border: 1px solid #7f9db9; border-radius: 4px; box-shadow: inset 0 0 0 3px #eef3ff; }
+.t-xp .c-panel .c-section { color: #0046d5; }
+.t-xp .c-window .c-headline { padding: 7px 18px; }
+.t-xp .c-window .c-page { padding: 8px 16px; }
+.t-xp .c-panel { padding: 8px 14px 10px 14px; }
+.t-xp button.c-choice { padding: 3px 9px; }
+.t-xp checkbutton.c-option radio, .t-xp checkbutton radio { background: #ffffff; border: 1px solid #1c5180; box-shadow: none; }
+.t-xp checkbutton.c-option radio:checked, .t-xp checkbutton radio:checked { color: #21a121; }
+.t-xp .c-list { background: #ffffff; border: 1px solid #7f9db9; padding: 2px; }
+.t-xp .c-list button.c-choice { border: 1px solid transparent; border-radius: 0; }
+.t-xp .c-list button.c-choice:checked { background: #316ac5; color: #ffffff; }
+.t-xp .c-list .c-box, .t-xp .c-list .c-mark { opacity: 0; margin-right: 0; -gtk-icon-size: 1px; min-width: 0; border: none; padding: 0; background: none; }
+.t-xp .c-hint { background: #ffffe1; color: #000000; border: 1px solid #8a8a5c; border-radius: 6px; margin: 4px 16px 8px 16px; }
+.t-xp checkbutton.c-option { background: #ffffff; border: 1px solid #7f9db9; border-radius: 6px; box-shadow: 1px 2px 5px rgba(0, 0, 0, 0.18); }
+.t-xp checkbutton.c-option:checked { background: #dce8ff; border-color: #0a52d8; box-shadow: inset 0 0 0 1px #0a52d8; }
+.t-xp .c-window .c-headline { background: linear-gradient(90deg, #ffffff 55%, #cfe0ff); }
+.t-xp .c-title { font-size: 15px; }
+.t-xp .c-tail { margin-top: -1px; }
+/* Ekran logowania w stylu Luny. */
+.t-xp .c-preview.c-login { background: linear-gradient(180deg, #00309c 0, #00309c 10px, #f7a44c 11px, #5a7edc 12px, #7b9ff0 100%); border-radius: 4px; }
+.t-xp .c-login picture { opacity: 0; }
+.t-xp .c-greeter { background: rgba(255, 255, 255, 0.16); border: 1px solid #ffffff; border-radius: 5px; padding: 6px 18px 6px 6px; }
+.t-xp .c-avatar { border-radius: 4px; border: 2px solid #ffd35c; background: linear-gradient(135deg, #ffa63d, #e0651a); }
+/* Czerwień na błękicie była nieczytelna. */
+.t-xp .c-window.bare .c-error { background: #ffffe1; color: #a00000; border: 1px solid #000000; border-radius: 6px; padding: 7px 12px; }
+.t-xp .c-dot { min-width: 10px; min-height: 10px; background: rgba(255, 255, 255, 0.35); border: 1px solid #ffffff; }
+.t-xp .c-dot.done { background: #52c73a; }
+.t-xp .c-dot.current { min-width: 22px; background: #8cf06a; }
+.t-xp .c-change, .t-xp .c-pill { background: linear-gradient(180deg, #ffffff, #d6d0c5); color: #000000; border: 1px solid #003c74; border-radius: 3px; }
+.t-xp .c-pill:checked { background: #c8d8f8; }
+.t-xp .c-tail { margin-top: -13px; }
+window.t-xp scrollbar { background: #f3f3ea; border: none; }
+window.t-xp scrollbar slider { min-width: 11px; min-height: 30px; border-radius: 3px; background: linear-gradient(90deg, #c8d8fc, #9db8f0); border: 1px solid #7f9fe8; }
+window.t-xp entry.c-test { background: #ffffff; color: #000000; border: 1px solid #7f9db9; border-radius: 0; padding: 0 6px; }
