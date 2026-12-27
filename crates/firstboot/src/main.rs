@@ -281,17 +281,25 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
     let (view, win) = (view.clone(), win.clone());
     gtk::glib::spawn_future_local(async move {
         let mut failed = Vec::new();
+        // Ostatnia linia z nieudanego polecenia: bez niej nie wiadomo, czy to sieć, czy np. brak miejsca.
+        let mut reason = String::new();
         for (i, job) in jobs.iter().enumerate() {
             progress.set_step(
                 &format!("{} ({} z {})", job.title, i + 1, jobs.len()),
                 i as f64 / jobs.len() as f64,
             );
             let mut ok = true;
+            let mut last = String::new();
             for command in &job.commands {
                 let rx = spawn(command, None, &cancel);
                 while let Ok(ev) = rx.recv().await {
                     match ev {
-                        Event::Line(l) => progress.log(&l),
+                        Event::Line(l) => {
+                            progress.log(&l);
+                            if !l.trim().is_empty() {
+                                last = l;
+                            }
+                        }
                         Event::Exit(success) => {
                             ok = success;
                             break;
@@ -311,6 +319,7 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
                 s.done.push(job.id.clone());
                 save_state(&s);
             } else {
+                reason = format!("{}: {}", job.title, last.trim());
                 failed.push(job.clone());
             }
         }
@@ -331,7 +340,7 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
                 &win,
                 Rc::new(failed),
                 cancel,
-                Some("Części rzeczy nie udało się pobrać."),
+                Some(&format!("Części rzeczy nie udało się pobrać.\n{reason}")),
             );
         }
     });
