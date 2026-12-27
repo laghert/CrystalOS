@@ -1,0 +1,64 @@
+name: programy
+
+# Nowy przypięty commit któregoś programu w sources.lock = paczka w wydaniu „programy”, którą
+# CrystalOS pobiera i nakłada na /usr bez nowego obrazu systemu.
+on:
+  push:
+    branches: [main]
+    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml]
+  pull_request:
+    paths: [images/sources.lock, images/build/build-apps.sh, .github/workflows/apps.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: programy-${{ github.ref }}
+
+env:
+  CACHE: ghcr.io/${{ github.repository_owner }}/crystalos-cache
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Zbuduj paczki
+        env:
+          SOURCES_TOKEN: ${{ secrets.SOURCES_TOKEN }}
+        run: |
+          flags=""
+          # PR z forka nie ma prawa zapisu do cache.
+          if echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin; then
+              flags="--layers --cache-from $CACHE"
+              [[ "${{ github.event.pull_request.head.repo.fork }}" == true ]] || flags+=" --cache-to $CACHE"
+          fi
+          mkdir -p dist
+          echo "time $(git log -1 --format=%ct)" >manifest.txt
+          for app in $(cat images/build/overlay-apps); do
+              # shellcheck disable=SC2086 # flagi mają się rozdzielić na słowa
+              sudo --preserve-env=SOURCES_TOKEN podman build $flags -f images/Containerfile \
+                  --secret id=github_token,env=SOURCES_TOKEN --target "app-$app" -t "localhost/app-${app,,}" .
+              commit=$(grep "^$app|" images/sources.lock | cut -d'|' -f3)
+              id=$(sudo podman create "localhost/app-${app,,}" true)
+              rm -rf out && mkdir out
+              sudo podman cp "$id:/out/." out
+              sudo podman rm "$id" >/dev/null
+              file=$app-$commit.tar.gz
+              # Znaczniki wersji należą do obrazu: nakładka nie może ich przesłaniać.
+              sudo tar --owner=0 --group=0 --exclude=./usr/share/crystalos -C out -czf "dist/$file" .
+              echo "app $app $commit $(sha256sum "dist/$file" | cut -d' ' -f1)" >>manifest.txt
+          done
+          cat manifest.txt
+      - name: Opublikuj
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view programy >/dev/null 2>&1 ||
+              gh release create programy --title "Programy CrystalOS" --notes "Paczki pobierane przez Quartz." --latest=false
+          gh release upload programy dist/* --clobber
+          # Spis na końcu: nie może wskazywać paczek, których jeszcze nie ma.
+          gh release upload programy manifest.txt --clobber
