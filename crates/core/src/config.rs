@@ -88,6 +88,15 @@ impl Disk {
 }
 
 impl InstallConfig {
+    /// Układy klawiatury nowego systemu: (XKB, opcje XKB, konsola). Sama cyrylica nie pozwoliłaby
+    /// wpisać loginu ani hasła łacinką, więc ukraiński dostaje też „us” i przełącznik Alt+Shift.
+    pub fn keymaps(&self) -> (&str, &str, &str) {
+        match self.keyboard.as_str() {
+            "ua" => ("us,ua", "grp:alt_shift_toggle", "us"),
+            k => (k, "", k),
+        }
+    }
+
     pub fn image_tag(&self) -> String {
         if self.nvidia { format!("{}-nvidia", self.desktop) } else { self.desktop.clone() }
     }

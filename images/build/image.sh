@@ -26,7 +26,7 @@ if [[ $desktop == crystalde ]]; then
     printf '[General]\nDisplayServer=wayland\n[Theme]\nCurrent=crystalos\n' >/etc/sddm.conf.d/00-crystalos.conf
     # Bez wtyczki layer-shell: nie ma jej w obrazie, a z nią ustawioną powitanie się nie uruchamia.
     # Powitanie SDDM w Wayland potrzebuje kompozytora; llwm już mamy.
-    printf '[Wayland]\nCompositorCommand=env WLR_RENDERER_ALLOW_SOFTWARE=1 llwm -c /usr/share/crystalos/greeter.ini\n' >>/etc/sddm.conf.d/00-crystalos.conf
+    printf '[Wayland]\nCompositorCommand=/usr/libexec/crystalos/greeter\n' >>/etc/sddm.conf.d/00-crystalos.conf
 else
     rm -rf /usr/share/crystalos/greeter.ini
 fi
