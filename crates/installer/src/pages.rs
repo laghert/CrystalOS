@@ -98,31 +98,48 @@ fn network(ui: &Rc<Ui>) -> gtk::Box {
     let again: Reload = Rc::default();
     let reload: Rc<dyn Fn()> = {
         let (status, list, live, again, ui) = (status.clone(), list.clone(), ui.live, again.clone(), ui.clone());
+        let latest: Rc<Cell<u32>> = Rc::default();
         Rc::new(move || {
-            let online = system::online();
-            status.set_label(if online { "Połączono z internetem" } else { "Brak połączenia" });
-            while let Some(child) = list.first_child() {
-                list.remove(&child);
+            let (status, list, again, ui, latest) = (status.clone(), list.clone(), again.clone(), ui.clone(), latest.clone());
+            let turn = latest.get() + 1;
+            latest.set(turn);
+            if list.first_child().is_none() {
+                list.append(&label("Szukam sieci…", "c-subtitle"));
             }
-            let found = system::wifi_list();
-            if found.is_empty() {
-                list.append(&label("Nie widać żadnych sieci Wi-Fi.", "c-subtitle"));
-            }
-            for w in found {
-                let note = format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" });
-                let button = choice("network-wireless-symbolic", if w.active { "green" } else { "blue" }, &w.ssid, &note, w.active, None, |_| {});
-                let (again, status, ui) = (again.clone(), status.clone(), ui.clone());
-                button.connect_clicked(move |b| {
-                    b.set_active(w.active);
-                    if !live {
-                        status.set_label("Tryb na sucho: nie zmieniam połączeń");
-                        say(&ui, Mood::Listen, "Na sucho tylko udaję, że łączę.");
-                        return;
-                    }
-                    connect_dialog(b, &w.ssid, w.secured, &status, again.borrow().clone());
-                });
-                list.append(&button);
-            }
+            gtk::glib::spawn_future_local(async move {
+                // Skanowanie Wi-Fi trwa kilka sekund; w wątku okna zamrażałoby instalator.
+                let found = gtk::gio::spawn_blocking(|| (system::connectivity(), system::wifi_list())).await;
+                let Ok((state, found)) = found else { return };
+                if latest.get() != turn {
+                    return;
+                }
+                // Komunikat o błędzie łączenia jest ważniejszy niż „Brak połączenia”.
+                if !status.has_css_class("c-failed") || state == "full" {
+                    status.remove_css_class("c-failed");
+                    status.set_label(system::connectivity_text(&state));
+                }
+                while let Some(child) = list.first_child() {
+                    list.remove(&child);
+                }
+                if found.is_empty() {
+                    list.append(&label("Nie widać żadnych sieci Wi-Fi. Podłącz kabel albo odśwież listę.", "c-subtitle"));
+                }
+                for w in found {
+                    let note = format!("Sygnał {}%{}{}", w.signal, if w.secured { ", zabezpieczona" } else { "" }, if w.active { ", połączona" } else { "" });
+                    let button = choice("network-wireless-symbolic", if w.active { "green" } else { "blue" }, &w.ssid, &note, w.active, None, |_| {});
+                    let (again, status, ui) = (again.clone(), status.clone(), ui.clone());
+                    button.connect_clicked(move |b| {
+                        b.set_active(w.active);
+                        if !live {
+                            status.set_label("Tryb na sucho: nie zmieniam połączeń");
+                            say(&ui, Mood::Listen, "Na sucho tylko udaję, że łączę.");
+                            return;
+                        }
+                        connect_dialog(b, &w.ssid, w.secured, &status, again.borrow().clone());
+                    });
+                    list.append(&button);
+                }
+            });
         })
     };
     again.replace(Some(reload.clone()));
@@ -143,6 +160,7 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
     }
     let (ssid, status) = (ssid.to_string(), status.clone());
     dialog.connect_response(Some("yes"), move |_, _| {
+        status.remove_css_class("c-failed");
         status.set_label("Łączenie…");
         let mut argv: Vec<String> = ["nmcli", "--wait", "30"].map(String::from).to_vec();
         if secured {
@@ -153,15 +171,27 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
         // Hasło idzie przez stdin, żeby nie było widać go na liście procesów.
         let stdin = secured.then(|| format!("{}\n", password.text()));
         let rx = spawn(&argv, stdin, &Cancel::default());
-        let (status, reload) = (status.clone(), reload.clone());
+        let (status, reload, ssid) = (status.clone(), reload.clone(), ssid.clone());
         gtk::glib::spawn_future_local(async move {
             while let Ok(ev) = rx.recv().await {
                 if let Event::Exit(ok) = ev {
+                    if !ok {
+                        status.add_css_class("c-failed");
+                        status.set_label("Nie udało się połączyć. Sprawdź hasło.");
+                        // Nieudany profil zostaje z błędnym hasłem, psuje kolejne próby i trafiłby
+                        // do nowego systemu.
+                        if secured {
+                            let forget = ["nmcli", "connection", "delete", "id", ssid.as_str()].map(String::from);
+                            let done = spawn(&forget, None, &Cancel::default());
+                            while let Ok(ev) = done.recv().await {
+                                if matches!(ev, Event::Exit(_)) {
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     if let Some(r) = &reload {
                         r();
-                    }
-                    if !ok {
-                        status.set_label("Nie udało się połączyć. Sprawdź hasło.");
                     }
                 }
             }
@@ -234,6 +264,13 @@ fn account(ui: &Rc<Ui>) -> gtk::Box {
     let verdict = gtk::Label::builder().width_chars(22).xalign(1.0).css_classes(["c-verdict"]).build();
     meter.append(&verdict);
     body.append(&meter);
+
+    // Instalator pisze układem „pl”, a wybrany działa dopiero w nowym systemie. Przy niemieckim
+    // to inne litery w tych samych miejscach, więc hasło potem by nie pasowało.
+    let hint = label("Masz niemiecką klawiaturę: przed wpisaniem hasła naciśnij dwa razy Alt+Shift. Inaczej „y” i „z” się zamienią i po instalacji hasło nie będzie pasować.", "c-badge-warn");
+    body.append(&hint);
+    let u = ui.clone();
+    body.connect_map(move |_| hint.set_visible(u.cfg.borrow().keyboard == "de"));
 
     let (u1, u2) = (ui.clone(), ui.clone());
     body.append(&grid(2, [
@@ -780,6 +817,9 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
         let after = after.clone();
         Rc::new(move || {
             let mut disks = system::block_devices("disk");
+            // Pierwszy dysk jest zaznaczony od razu, a pendrive czy dysk USB z danymi nie
+            // powinien być tym, który skasuje się przez samo klikanie „Dalej”.
+            disks.sort_by_key(|d| d.medium == "USB");
             // Na sucho zwykle wszystkie dyski są w użyciu, a ekran warto obejrzeć.
             if disks.is_empty() && !ui.live {
                 disks = system::example_disks();
@@ -791,7 +831,7 @@ fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 disks_box.remove(&child);
             }
             if disks.is_empty() {
-                disks_box.append(&label("Nie widzę żadnego wolnego dysku.", "c-subtitle"));
+                disks_box.append(&label("Nie widzę żadnego wolnego dysku. Jeśli dysk jest w komputerze, sprawdź w ustawieniach BIOS/UEFI, czy kontroler działa w trybie AHCI (nie „RAID” ani „Intel RST”).", "c-subtitle"));
             }
             form.borrow_mut().device = disks.first().map(|d| d.path.clone()).unwrap_or_default();
             let mut first: Option<gtk::ToggleButton> = None;

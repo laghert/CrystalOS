@@ -325,7 +325,7 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     use crystalos_core::config as c;
     let cfg = ui.cfg.borrow();
     match page {
-        1 if ui.live && !system::online() => Err("Brak internetu. Połącz się z siecią, aby pobrać system.".into()),
+        1 if ui.live && !system::online() => Err(format!("{}. Bez internetu nie da się pobrać systemu.", system::connectivity_text(&system::connectivity()).trim_end_matches('.'))),
         2 => {
             c::validate_full_name(&cfg.user.full_name)?;
             c::validate_username(&cfg.user.name)?;
