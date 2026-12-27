@@ -1,0 +1,9 @@
+[Unit]
+Description=Komunikat, gdy instalator CrystalOS nie może się uruchomić
+
+[Service]
+Type=oneshot
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+ExecStart=/usr/bin/printf '\033c\n  Instalator CrystalOS nie mógł się uruchomić. Na dysku nic nie zostało zmienione.\n\n  1. Uruchom komputer ponownie.\n  2. W menu startowym wybierz „Zainstaluj CrystalOS (bezpieczna grafika)”.\n\n  Jeśli to nie pomoże, zgłoś model komputera i karty graficznej:\n  github.com/laghert/CrystalOS/issues\n\n'
