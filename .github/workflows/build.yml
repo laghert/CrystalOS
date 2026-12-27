@@ -70,10 +70,23 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           flags="--layers --cache-to $IMAGE-cache"
-          # Cotygodniowa budowa odświeża pakiety, więc nie bierze starych warstw.
-          [[ $GITHUB_EVENT_NAME == schedule ]] || flags+=" --cache-from $IMAGE-cache"
-          [[ $GITHUB_EVENT_NAME != schedule ]] || flags+=" --no-cache"
+          # Cotygodniowa i ręczna budowa odświeżają pakiety, więc nie biorą starych warstw.
+          case $GITHUB_EVENT_NAME in
+              schedule | workflow_dispatch) flags+=" --no-cache" ;;
+              *) flags+=" --cache-from $IMAGE-cache" ;;
+          esac
           echo "CACHE_FLAGS=$flags" >>"$GITHUB_ENV"
+      # Skompilowane biblioteki Rusta z poprzednich budów: po zmianie w programie kompiluje się
+      # głównie on sam.
+      - name: Wczytaj skompilowane biblioteki
+        id: cargo
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cargo-cache
+          key: cargo-image-${{ hashFiles('images/sources.lock') }}
+          restore-keys: |
+            cargo-image-
+      - run: .github/cargo-cache.sh wczytaj "$RUNNER_TEMP/cargo-cache"
       - name: Buduj
         env:
           # Token z prawem odczytu prywatnego CrystalDE (fine-grained, contents: read).
@@ -85,6 +98,16 @@ jobs:
             --target "${{ matrix.flavor }}" --build-arg DESKTOP="${{ matrix.desktop }}" \
             --build-arg VERSION="45.$(date +%Y%m%d)" --build-arg BUILD_TIME="$(git log -1 --format=%ct)" \
             -t "$IMAGE:$TAG" .
+      - name: Odłóż skompilowane biblioteki
+        if: matrix.flavor == 'final' && steps.cargo.outputs.cache-hit != 'true'
+        run: .github/cargo-cache.sh zapisz "$RUNNER_TEMP/cargo-cache"
+      - name: Zapisz skompilowane biblioteki
+        if: matrix.flavor == 'final' && steps.cargo.outputs.cache-hit != 'true' && hashFiles('images/sources.lock') != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/cargo-cache
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
       - name: Opublikuj
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
