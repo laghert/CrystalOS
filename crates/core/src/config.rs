@@ -100,9 +100,7 @@ impl InstallConfig {
         validate_hostname(&self.hostname)?;
         validate_username(&self.user.name)?;
         validate_password(&self.user.password)?;
-        if self.user.full_name.contains([':', ',', '\n']) {
-            return Err("Imię i nazwisko nie może zawierać dwukropka ani przecinka.".into());
-        }
+        validate_full_name(&self.user.full_name)?;
         let safe = |s: &str, extra: &str| {
             !s.is_empty()
                 && !s.contains("..")
@@ -171,8 +169,26 @@ pub fn validate_username(u: &str) -> Result<(), String> {
     if !ok {
         return Err("Nazwa użytkownika: małe litery, cyfry, _ i -, zaczyna się literą.".into());
     }
-    if ["root", "bin", "daemon", "adm", "nobody", "wheel", "sddm", "gdm", "lightdm"].contains(&u) {
+    if RESERVED_NAMES.contains(&u) {
         return Err(format!("Nazwa „{u}” jest zajęta przez system."));
+    }
+    Ok(())
+}
+
+/// Konta i grupy, które system już ma. `useradd` odmówiłby dopiero po skasowaniu dysku.
+const RESERVED_NAMES: &[&str] = &[
+    "abrt", "adm", "audio", "avahi", "bin", "cdrom", "chrony", "clock", "colord", "daemon", "dbus",
+    "dialout", "disk", "dnsmasq", "flatpak", "floppy", "ftp", "games", "gdm", "geoclue", "halt",
+    "input", "kmem", "kvm", "libvirt", "lightdm", "lock", "lp", "mail", "man", "mem", "nobody",
+    "openvpn", "operator", "pesign", "pipewire", "plocate", "polkitd", "power", "qemu", "render",
+    "root", "rpc", "rpcuser", "rtkit", "saned", "sddm", "setroubleshoot", "sgx", "shutdown", "src",
+    "sshd", "sync", "sys", "tape", "tss", "tty", "unbound", "usbmuxd", "users", "utmp", "video",
+    "wheel",
+];
+
+pub fn validate_full_name(name: &str) -> Result<(), String> {
+    if name.contains([':', ',', '\n']) {
+        return Err("Imię i nazwisko nie może zawierać dwukropka ani przecinka.".into());
     }
     Ok(())
 }
@@ -217,7 +233,7 @@ mod tests {
     fn rejects_dangerous_input() {
         let c = Catalog::builtin();
         assert!(sample().validate(&c).is_ok());
-        for bad in ["root", "Ola", "a b", "-x", "ą"] {
+        for bad in ["root", "games", "mail", "video", "Ola", "a b", "-x", "ą"] {
             assert!(validate_username(bad).is_err(), "{bad}");
         }
         for bad in ["/dev/../etc", "/dev/sda;rm", "sda", "/dev/"] {
