@@ -53,8 +53,81 @@ window.t-win9x button.c-button.go { outline: 1px solid #000000; outline-offset: 
 .t-win9x .c-progress trough { background: #c0c0c0; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; min-height: 18px; }
 .t-win9x .c-progress progress { background: repeating-linear-gradient(90deg, #000080 0, #000080 10px, #c0c0c0 10px, #c0c0c0 12px); border-radius: 0; min-height: 18px; }
 .t-win9x .c-tip-title { font-size: 20px; }
-.t-win9x .c-preview { border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; }
+.t-win9x .c-preview.c-login { border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; }
 .t-win9x .c-chip { border: 1px solid #808080; }
 .t-win9x .c-log { background: #000000; color: #c0c0c0; }
 .t-win9x checkbutton check { background: #ffffff; color: #000000; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; }
 .t-win9x .c-games { background: #c0c0c0; color: #000000; border: 3px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4); }
+.t-win9x .c-panel { border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; background: #c0c0c0; }
+.t-win9x .c-title, .t-win9x .c-section, .t-win9x .c-page-title { font-weight: bold; }
+.t-win9x button.c-choice:checked { background: #000080; color: #ffffff; }
+.t-win9x button.c-choice:checked .c-box { color: #000000; }
+.t-win9x .c-legend { font-size: 14px; }
+.t-win9x button.c-choice:checked .c-tile { color: #ffffff; }
+/* Wierność oryginałowi: grubsza czcionka, okrągłe wybory, lista z granatowym zaznaczeniem. */
+window.t-win9x, window.t-win9x * { font-size: 16px; }
+.t-win9x .c-banner { font-size: 32px; font-weight: bold; }
+.t-win9x .c-header { padding: 6px 16px; }
+.t-win9x .c-phase.current { font-weight: bold; color: #ffffff; }
+.t-win9x .c-phase.current .c-phase-name { font-weight: bold; color: #ffff00; }
+.t-win9x .c-phase.later { opacity: 0.75; }
+.t-win9x .c-title, .t-win9x .c-section, .t-win9x .c-page-title, .t-win9x .c-option-title { font-weight: bold; }
+.t-win9x .c-page-title { font-size: 16px; }
+.t-win9x .c-option-title { font-size: 16px; }
+.t-win9x .c-option-note { font-size: 16px; opacity: 1; }
+.t-win9x .c-note, .t-win9x .c-legend { font-size: 16px; opacity: 1; }
+.t-win9x .c-desk { padding: 18px 22px 10px 22px; }
+.t-win9x .c-titlebar { font-weight: bold; }
+.t-win9x .c-art { padding: 16px 8px 0 18px; }
+.t-win9x .c-nav { padding: 10px 14px 12px 14px; }
+.t-win9x .c-nav button.c-button { min-width: 84px; }
+.t-win9x checkbutton radio { min-width: 14px; min-height: 14px; border-radius: 99px; background: #ffffff; border: 2px solid; border-color: #404040 #dfdfdf #dfdfdf #404040; box-shadow: none; -gtk-icon-size: 10px; }
+.t-win9x checkbutton radio:checked { color: #000000; }
+.t-win9x checkbutton.c-option:focus-visible > box { outline: 1px dotted #000000; }
+.t-win9x .c-list { background: #ffffff; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; padding: 2px; }
+.t-win9x .c-list button.c-choice { border: 1px solid transparent; padding: 3px 6px; }
+.t-win9x .c-list button.c-choice:checked, .t-win9x .c-list button.c-choice:checked * { background-color: #000080; color: #ffffff; }
+.t-win9x .c-list .c-box, .t-win9x .c-list .c-mark { opacity: 0; margin-right: 0; -gtk-icon-size: 1px; min-width: 0; min-height: 0; border: none; padding: 0; background: none; }
+.t-win9x .c-panel { border: none; background: none; padding: 0 6px; }
+.t-win9x .c-desk .c-size { color: #ffffff; }
+.t-win9x .c-side { padding: 14px 10px; }
+.t-win9x .c-plate { background: #c0c0c0; border: 2px solid; border-color: #ffffff #606060 #606060 #ffffff; padding: 3px; }
+.t-win9x .c-phase.current .c-plate { background: #ffffff; border-color: #ffff00; }
+.t-win9x .c-phase.later .c-plate { background: #a8a8a8; }
+.t-win9x .c-phase.later { opacity: 1; }
+.t-win9x .c-phase.later .c-phase-name { color: #c8c8c8; }
+.t-win9x .c-hint { background: #ffffe1; color: #000000; border: 1px solid #000000; border-radius: 0; margin: 4px 14px; padding: 8px 12px; }
+.t-win9x .c-hint-text, .t-win9x .c-point { font-size: 16px; font-weight: normal; opacity: 1; }
+.t-win9x checkbutton.c-option { background: #c0c0c0; border: 2px solid; border-color: #808080 #ffffff #ffffff #808080; border-radius: 0; padding: 8px 12px; }
+.t-win9x .c-choice .c-tile { min-width: 30px; min-height: 30px; border-radius: 0; }
+.t-win9x .c-bar .c-seg:first-child, .t-win9x .c-bar .c-seg:last-child, .t-win9x .c-greeter, .t-win9x .c-avatar { border-radius: 0; }
+.t-win9x .c-seg.blue { background: #000080; }
+.t-win9x button.c-thumb { border-radius: 0; }
+.t-win9x button.c-thumb:checked { border-color: #000080; }
+.t-win9x .c-tail { min-height: 0; margin: 0; opacity: 0; }
+/* Niższe wiersze języków. */
+window.t-win9x button.c-choice.c-lang { margin: 24px 0; }
+.t-win9x .c-lang .c-title { font-size: 18px; }
+/* Ekran logowania jak w 1998: szare okienko na morskim tle. */
+.t-win9x .c-preview.c-login { background: #008080; border-radius: 0; }
+.t-win9x .c-login picture { opacity: 0; }
+.t-win9x .c-greeter { background: #c0c0c0; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; border-radius: 0; padding: 6px 14px 6px 6px; }
+.t-win9x .c-avatar { background: #000080; border-radius: 0; }
+.t-win9x .c-greeter-name, .t-win9x .c-greeter-note { color: #000000; }
+.t-win9x .c-danger { border-radius: 0; background: #ffffff; color: #a00000; border: 2px solid #a00000; }
+.t-win9x .c-delta { border-radius: 0; background: #ffffe1; color: #000000; border: 1px solid #000000; }
+window.t-win9x .c-pill, window.t-win9x .c-change { background: #c0c0c0; color: #000000; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; border-radius: 0; box-shadow: none; }
+window.t-win9x .c-pill:checked { border-color: #000000 #ffffff #ffffff #000000; background: #ffffff; }
+.t-win9x .c-account { border-spacing: 3px; }
+.t-win9x .c-account .c-greeter { padding: 3px 12px 3px 4px; }
+.t-win9x .c-account .c-avatar { min-height: 36px; min-width: 36px; }
+window.t-win9x scrollbar { background: #dfdfdf; border: none; }
+window.t-win9x scrollbar slider { min-width: 14px; min-height: 28px; margin: 0; border-radius: 0; background: #c0c0c0; border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; }
+window.t-win9x button.c-change { padding: 0 8px; }
+window.t-win9x entry.c-test { background: #ffffff; color: #000000; border: 2px solid; border-color: #404040 #ffffff #ffffff #404040; border-radius: 0; padding: 0 6px; }
+.t-win9x .c-clock { padding: 4px 2px; }
+/* Konto: ciaśniej, żeby podgląd logowania mieścił się w całości. */
+.t-win9x .c-account.c-page { padding-top: 4px; padding-bottom: 4px; }
+.t-win9x .c-account .c-head { padding-top: 0; }
+window.t-win9x .c-account entry.c-entry { min-height: 28px; }
+window.t-win9x .c-account button.c-choice { padding: 2px 6px; }

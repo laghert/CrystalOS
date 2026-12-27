@@ -1,4 +1,6 @@
 #!/usr/bin/bash
 # Pobiera nową wersję systemu w tle; zacznie działać po restarcie.
 # Kod 3 (zepsuta wersja pominięta) to dla usługi nie błąd.
+# Najpierw lekkie nakładki; ich błąd nie może zatrzymać aktualizacji systemu.
+"$(dirname "$(realpath "$0")")/apps-update" || true
 "$(dirname "$(realpath "$0")")/upgrade" --background || [[ $? == 3 ]]

@@ -4,7 +4,9 @@
 mod bryla;
 mod desktop;
 mod gry;
+mod i18n;
 mod pages;
+mod rysunki;
 mod scena;
 mod skala;
 mod system;
@@ -20,7 +22,7 @@ use adw::prelude::*;
 fn load_fonts() {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
     let Some(map) = gtk::Label::new(None).pango_context().font_map() else { return };
-    let fonts: [(&str, &[u8]); 2] = [("nunito", include_bytes!("../assets/font/Nunito.ttf")), ("pixel", include_bytes!("../assets/font/CrystalPixel.ttf"))];
+    let fonts: [(&str, &[u8]); 3] = [("nunito", include_bytes!("../assets/font/Nunito.ttf")), ("pixel", include_bytes!("../assets/font/CrystalPixel.ttf")), ("pixel-bold", include_bytes!("../assets/font/CrystalPixelBold.ttf"))];
     for (name, bytes) in fonts {
         let path = dir.join(format!("crystal-installer-{name}.ttf"));
         let added = std::fs::write(&path, bytes)
