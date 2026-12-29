@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Dokończ instalację
+Exec=crystal-firstboot
+Icon=folder-download
+StartupWMClass=dev.crystalos.FirstBoot
+NoDisplay=true

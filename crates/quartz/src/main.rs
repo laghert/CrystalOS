@@ -200,11 +200,9 @@ fn fill_system(win: &Rc<Win>, group: &adw::PreferencesGroup, status: &Status) {
         r.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
     }
     if let Some(d) = status.booted() {
-        row(
-            group,
-            "Zainstalowana wersja",
-            &format!("{}\n{}", describe(d), d.image()),
-        );
+        // Adres obrazu jest dla obsługi technicznej, nie do czytania: zostaje w podpowiedzi.
+        row(group, "Zainstalowana wersja", &describe(d))
+            .set_tooltip_text(Some(d.image()));
     }
     if let Some(d) = status.staged() {
         let r = row(group, "Nowa wersja czeka na restart", &describe(d));

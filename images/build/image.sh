@@ -60,6 +60,28 @@ for unit in NetworkManager-wait-online.service fedora-atomic-desktop-appstream-c
     systemctl disable "$unit" 2>/dev/null || true
 done
 systemctl set-default graphical.target
+# Początkujący szuka „Sklepu” i „Plików”, nie naszych marek; marka zostaje w opisie i słowach
+# kluczowych, więc wyszukiwarka znajduje oba. Pliki .deb, .exe itd. otwiera sklep.
+apps=/usr/share/applications
+rename() { # plik, nazwa polska, nazwa angielska
+    local file=$apps/$1 brand
+    [[ -f $file ]] || return 0
+    brand=$(sed -n '/^\[Desktop Entry\]/,/^\[Desktop Action/s/^Name=//p' "$file" | head -1)
+    sed -i '/^\[Desktop Entry\]/,/^\[Desktop Action/{/^Name\(\[[a-z_]*\]\)\?=/d;s/^Keywords=/&'"$brand"';/}' "$file"
+    sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nName='"$3"'\nName[pl]='"$2"'/' "$file"
+    grep -q '^Keywords=' "$file" || sed -i "0,/^\[Desktop Entry\]/s//[Desktop Entry]\nKeywords=$brand;/" "$file"
+}
+rename lstore.desktop Sklep Store
+rename dev.crystalde.LFiles.desktop Pliki Files
+rename lterm.desktop Terminal Terminal
+rename dev.crystalde.LVideos.desktop Filmy Videos
+rename dev.crystalos.Quartz.desktop "Aktualizacje i naprawa" "Updates and repair"
+if [[ -f $apps/lstore.desktop ]]; then
+    sed -i 's|^MimeType=.*|MimeType=application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/x-msi;application/vnd.microsoft.portable-executable;|' $apps/lstore.desktop
+    # Amethyst zostaje jako polecenie, ale w menu nie dubluje sklepu.
+    [[ ! -f $apps/dev.crystalde.Amethyst.desktop ]] || echo 'NoDisplay=true' >>$apps/dev.crystalde.Amethyst.desktop
+fi
+
 ldconfig
 glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
