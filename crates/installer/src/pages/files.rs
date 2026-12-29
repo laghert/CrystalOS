@@ -1,6 +1,7 @@
 //! Trzeci krok strony dysku: które pliki ze starego systemu zabrać na nowy.
 
 use super::*;
+use calcite::segmented::{Item as Tab, Segmented};
 use crate::ui::{disk_step, refresh_next};
 use crystalos_core::migrate::{self, Item, Kind, Scan, Target, Transfer};
 
@@ -238,15 +239,33 @@ pub fn show_files(ui: &Rc<Ui>) {
             list.append(&check);
         }
     }
-    if games.first_child().is_some() {
+    // Przewija się sama lista, żeby dysk na kopię był zawsze na widoku.
+    let pages = gtk::Stack::builder().vexpand(true).vhomogeneous(false).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&card_files).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(120).overlay_scrolling(false).build();
+    pages.add_named(&scroll, Some("0"));
+    let games_shown = games.first_child().is_some();
+    if games_shown {
         let count = scan.items.iter().filter(|i| i.kind == Kind::Game).count().to_string();
-        list.append(&gtk::Expander::builder().label(trf("Gry ({count}) — domyślnie ich nie przenosimy", &[("count", &count)])).child(&games).build());
+        let (card_games, inside) = card(tr("Gry — domyślnie ich nie przenosimy"), "applications-games-symbolic", "purple");
+        inside.add_css_class("c-pad");
+        inside.set_spacing(4);
+        inside.append(&games);
+        let scroll = |child: &gtk::Box| gtk::ScrolledWindow::builder().child(child).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(120).overlay_scrolling(false).build();
+        pages.add_named(&scroll(&card_games), Some("1"));
+        let tabs = Segmented::new(32, 13.0);
+        let item = |label: String| Tab { label, tooltip: String::new() };
+        let files = scan.items.iter().filter(|i| i.kind != Kind::Game && !migrate::kept_home(&disk, &i.partition)).count().to_string();
+        tabs.set_items(vec![item(trf("Pliki ({count})", &[("count", &files)])), item(trf("Gry ({count})", &[("count", &count)]))], 0);
+        tabs.set_focusable(true);
+        tabs.set_halign(gtk::Align::Start);
+        tabs.add_css_class("c-tabs");
+        let stack = pages.clone();
+        tabs.connect_picked(move |i| stack.set_visible_child_name(&i.to_string()));
+        body.append(&tabs);
     }
     drop(state);
-    if list.first_child().is_some() {
-        // Przewija się sama lista, żeby dysk na kopię był zawsze na widoku.
-        let scroll = gtk::ScrolledWindow::builder().child(&card_files).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(120).overlay_scrolling(false).build();
-        body.append(&scroll);
+    if list.first_child().is_some() || games_shown {
+        body.append(&pages);
     }
     body.append(&total);
     body.append(&stash);

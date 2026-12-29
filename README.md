@@ -7,7 +7,7 @@ pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
 
 - `data/catalog.toml` — środowiska, sterowniki, moduły zgodności, aplikacje i szacowane rozmiary.
 - `crates/core` — model, kalkulator rozmiaru, plan instalacji.
-- `crates/installer` — pełnoekranowy instalator (GTK4 + libadwaita).
+- `crates/installer` — pełnoekranowy instalator (GTK4 + Calcite, biblioteka widżetów CrystalDE).
 - `crates/backend` — wykonawca planu (jedyna część z uprawnieniami root).
 - `crates/firstboot` — pobieranie aplikacji i kontenerów po pierwszym logowaniu.
 - `amethyst` (osobne repozytorium `~/Projects/Amethyst`) — `.deb`, `.rpm`, AppImage, `.exe`/`.msi`, AUR i wspólny rejestr.

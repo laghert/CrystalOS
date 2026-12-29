@@ -23,7 +23,7 @@ use crate::ui::{Ui, refresh_size, say, set_error, show};
 use crate::widgets::*;
 use crate::zywy::Mood;
 use account::{account, peek};
-use adw::prelude::*;
+use gtk::prelude::*;
 use apps::apps;
 use crystalos_core::config::{Disk, HomePartition};
 use crystalos_core::size::estimate;

@@ -1,6 +1,7 @@
 //! Przebieg instalacji.
 
 use super::*;
+use crate::dialog::{self, Answer, Dialog};
 
 /// Porady pokazywane w trakcie instalacji.
 const TIPS: [(&str, &str); 5] = [
@@ -229,14 +230,14 @@ struct Guard {
     close: gtk::glib::SignalHandlerId,
     /// `systemd-inhibit` żyje, dopóki ma otwarte wejście, więc nie przeżyje instalatora.
     lock: Option<std::process::Child>,
-    question: Rc<RefCell<Option<adw::AlertDialog>>>,
+    question: Rc<RefCell<Option<Dialog>>>,
 }
 
 impl Guard {
     fn release(self, ui: &Ui) {
         ui.win.disconnect(self.close);
         if let Some(dialog) = self.question.take() {
-            dialog.force_close();
+            dialog.close();
         }
         if let (Some(app), true) = (ui.win.application(), self.cookie != 0) {
             app.uninhibit(self.cookie);
@@ -262,19 +263,21 @@ fn guard(ui: &Ui) -> Guard {
             .inspect_err(|e| eprintln!("systemd-inhibit: {e}"))
             .ok()
     });
-    let question: Rc<RefCell<Option<adw::AlertDialog>>> = Rc::default();
+    let question: Rc<RefCell<Option<Dialog>>> = Rc::default();
     let asked = question.clone();
     let close = ui.win.connect_close_request(move |win| {
-        let dialog = adw::AlertDialog::new(Some(tr("Przerwać instalację?")), Some(tr("Trwa zapis na dysku. Przerwanie może zostawić komputer bez działającego systemu.")));
-        dialog.add_responses(&[("stay", tr("Instaluj dalej")), ("close", tr("Przerwij"))]);
-        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
-        dialog.set_default_response(Some("stay"));
-        dialog.set_close_response("stay");
+        // Drugie kliknięcie „zamknij” nie dokłada drugiego okienka.
+        if let Some(old) = asked.take() {
+            old.close();
+        }
         let window = win.clone();
-        // `destroy` omija to pytanie.
-        dialog.connect_response(Some("close"), move |_, _| window.destroy());
-        dialog.present(Some(win));
-        asked.replace(Some(dialog));
+        let answers = vec![
+            Answer { label: tr("Instaluj dalej").into(), class: "go", run: Box::new(|| {}) },
+            // `destroy` omija to pytanie.
+            Answer { label: tr("Przerwij").into(), class: "danger", run: Box::new(move || window.destroy()) },
+        ];
+        let body = tr("Trwa zapis na dysku. Przerwanie może zostawić komputer bez działającego systemu.");
+        asked.replace(dialog::ask(win, tr("Przerwać instalację?"), body, None, None, answers));
         gtk::glib::Propagation::Stop
     });
     Guard { cookie, close, lock: lock.flatten(), question }

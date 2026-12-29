@@ -4,7 +4,7 @@ use crate::i18n::{tr, trf};
 use crate::ui::{Ui, nav};
 use crate::widgets::{column, label, row};
 use crate::zywy::Style;
-use adw::prelude::*;
+use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::rc::Rc;
 
@@ -56,6 +56,7 @@ pub fn apply(ui: &Rc<Ui>, theme: Theme) {
     }
     ui.phases.borrow_mut().clear();
     ui.frame.replace(None);
+    ui.indicator.replace(None);
     ui.bubble.set_justify(gtk::Justification::Center);
     ui.bubble.set_max_width_chars(28);
     while let Some(child) = ui.shell.first_child() {
@@ -162,39 +163,54 @@ fn content(ui: &Ui) -> gtk::Box {
     content
 }
 
-/// Ciemne szkło na rozmytej tapecie, jak w Ustawieniach CrystalDE.
-fn crystal(ui: &Ui) -> (gtk::Widget, gtk::Box) {
-    ui.zywy.set_look(Style::Smooth, 220, 160, None);
-    let background = gtk::Picture::new();
-    background.add_css_class("c-wallpaper");
-    background.set_paintable(wallpaper().as_ref());
-    background.set_content_fit(gtk::ContentFit::Cover);
-    background.set_can_shrink(true);
-
-    let side = rail(ui, 250);
+/// Układ na Calcite, jak w Ustawieniach CrystalDE: pasek etapów z przesuwanym podświetleniem,
+/// treść na płaskim tle i pływający pasek akcji.
+fn crystal(ui: &Rc<Ui>) -> (gtk::Widget, gtk::Box) {
+    ui.zywy.set_look(Style::Smooth, 210, 156, None);
+    let side = column(0);
+    side.add_css_class("c-side");
+    side.set_size_request(264, -1);
     let brand = row(8);
+    brand.add_css_class("c-brand");
     brand.append(&logo());
     if let Some(d) = dry(ui) {
         brand.append(&d);
     }
     side.append(&brand);
-    let body = row(0);
-    body.set_vexpand(true);
-    body.append(&side);
-    body.append(&content(ui));
+    let indicator = calcite::indicator::IndicatorBox::new();
+    indicator.add_css_class("c-indicator");
+    indicator.set_radius(10.0);
+    for step in &ui.steps {
+        indicator.append(step);
+    }
+    indicator.select(ui.steps.get(ui.page.get()).map(Cast::upcast_ref));
+    ui.indicator.replace(Some(indicator.clone()));
+    side.append(&indicator);
+    let spacer = column(0);
+    spacer.set_vexpand(true);
+    side.append(&spacer);
+    ui.bubble.set_halign(gtk::Align::Center);
+    ui.bubble.set_margin_top(0);
+    side.append(&ui.bubble);
+    side.append(&ui.tail);
+    side.append(&ui.zywy);
 
-    let window = column(0);
-    window.add_css_class("c-window");
-    window.set_overflow(gtk::Overflow::Hidden);
-    window.set_size_request(1168, 726);
-    window.set_halign(gtk::Align::Center);
-    window.set_valign(gtk::Align::Center);
-    window.set_vexpand(true);
-    window.append(&gtk::Label::builder().label(tr("Instalator CrystalOS")).css_classes(["c-titlebar"]).build());
-    window.append(&body);
-    let shell = column(0);
-    shell.append(&window);
-    (background.upcast(), shell)
+    let head = column(3);
+    head.add_css_class("c-headline");
+    head.append(&ui.title);
+    head.append(&ui.subtitle);
+    let content = column(0);
+    content.set_hexpand(true);
+    content.append(&head);
+    content.append(&page_area(ui));
+    let bar = nav(ui);
+    bar.add_css_class("calcite-bar");
+    content.append(&bar);
+
+    let shell = row(0);
+    shell.append(&side);
+    shell.append(&content);
+    (flat("c-wallpaper"), shell)
 }
 
 /// Akwarium Aksela: ten sam układ, woda w tle i klockowe kształty.
@@ -324,7 +340,10 @@ fn win9x(ui: &Rc<Ui>) -> (gtk::Widget, gtk::Box) {
     side.append(&spacer);
     // Plik ma 460 px szerokości i bez ograniczenia rozpycha cały pasek.
     let logo = png(include_bytes!("../assets/ll-wide.png"), 180, 30, "Laghert Labs");
-    side.append(&adw::Clamp::builder().maximum_size(180).child(&logo).build());
+    let narrow = row(0);
+    narrow.set_halign(gtk::Align::Start);
+    narrow.append(&logo);
+    side.append(&narrow);
 
     let dialog = column(0);
     dialog.add_css_class("c-window");
@@ -485,9 +504,4 @@ fn xp(ui: &Rc<Ui>) -> (gtk::Widget, gtk::Box) {
     shell.append(&middle);
     shell.append(&footer);
     (flat("c-wallpaper"), shell)
-}
-
-/// Tapeta CrystalDE rozmyta zawczasu: liczenie rozmycia przy starcie opóźniało pierwszą klatkę.
-fn wallpaper() -> Option<gdk::Texture> {
-    gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../assets/tapeta.jpg"))).inspect_err(|e| eprintln!("tapeta: {e}")).ok()
 }

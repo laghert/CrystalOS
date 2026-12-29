@@ -97,3 +97,6 @@ window.crystal-installer scrolledwindow > undershoot.bottom { background: linear
 /* Rozmiar w stopce pulsuje po zmianie. */
 @keyframes c-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .c-size.pulse, .c-delta { animation: c-pulse 600ms ease-out; }
+/* Okienko z pytaniem: przygaszone tło i karta. Motyw Crystal ma własną kartę. */
+.c-scrim { background: rgba(6, 7, 10, 0.62); }
+.c-dialog { padding: 20px 22px 18px 22px; border-radius: 16px; background: @theme_bg_color; border: 1px solid alpha(currentColor, 0.25); }

@@ -1,8 +1,9 @@
 //! Wspólne elementy GTK: widok postępu i uruchamianie poleceń w tle.
 
+#[cfg(feature = "adwaita")]
 pub mod theme;
 
-use adw::prelude::*;
+use gtk::prelude::*;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
