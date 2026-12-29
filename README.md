@@ -15,17 +15,20 @@ pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
 - `iso` — kontener instalatora (`cage` + instalator).
 - `test` — maszyny wirtualne i zrzuty ekranu.
 
-## Przenoszenie plików z Windowsa
+## Przenoszenie plików ze starego systemu
 
-Po wyborze dysku instalator szuka kont Windows, luźnych plików i gier (Steam, Epic, GOG i inne).
+Po wyborze dysku instalator szuka kont Windows i Linux (ext4, Btrfs, XFS), luźnych plików i gier
+(Steam, Epic, GOG, `~/Games` i inne).
 Pliki są domyślnie zaznaczone, gry nie. Źródła otwiera tylko do odczytu.
 
 - Pliki z dysku, który zostaje, kopiuje po instalacji prosto na nowe konto.
 - Pliki z kasowanego dysku najpierw kopiuje na dysk USB i porównuje z oryginałem bajt po bajcie.
   Dopiero potem czyści dysk. Kopia zostaje na USB.
-- Partycji zaszyfrowanych BitLockerem ani plików trzymanych tylko w chmurze OneDrive nie da się
-  przenieść. Ustawień programów (`AppData`) nie przenosi.
-- Skopiowane gry trafiają do „Gry z Windows”; trzeba je potem dodać w launcherze.
+- Partycji zaszyfrowanych (BitLocker, LUKS), LVM ani plików trzymanych tylko w chmurze OneDrive nie
+  da się przenieść. Ustawień programów (`AppData`, pliki z kropką, np. `.ssh`) i dowiązań nie
+  przenosi.
+- Dla plików z Linuksa najlepszy dysk na kopię to ext4: inne formaty nie przyjmują części nazw.
+- Skopiowane gry trafiają do „Stare gry”; trzeba je potem dodać w launcherze.
 
 ## Praca lokalna (nic nie zmienia na komputerze)
 

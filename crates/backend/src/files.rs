@@ -26,9 +26,13 @@ impl Mount {
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut options = String::from(if write { "rw" } else { "ro" });
         options.push_str(",nosuid,nodev,noexec");
-        // Bez tego samo zamontowanie ext4 odtwarza dziennik, czyli zapisuje na dysk.
-        if !write && fs == "ext4" {
-            options.push_str(",noload");
+        // Bez tego samo zamontowanie ext4 albo XFS odtwarza dziennik, czyli zapisuje na dysk.
+        match fs {
+            "ext4" if !write => options.push_str(",noload"),
+            "xfs" if !write => options.push_str(",norecovery,nouuid"),
+            // Cały btrfs ze wszystkimi subwolumenami, a nie tylko ten domyślny.
+            "btrfs" => options.push_str(",subvolid=5"),
+            _ => {}
         }
         let kind = if fs == "ntfs" { "ntfs-3g" } else { fs };
         let out = Command::new("mount")
@@ -102,7 +106,8 @@ pub fn scan() -> Result<Scan, String> {
     let mut mounts = Vec::new();
     let mut volumes = Vec::new();
     for p in parts {
-        if p.fs == "BitLocker" {
+        // Zaszyfrowane i LVM: widać, że coś tam jest, ale bez hasła i składania woluminów nie czytamy.
+        if ["BitLocker", "crypto_LUKS", "LVM2_member"].contains(&p.fs.as_str()) {
             result.locked.push(p.path);
             continue;
         }
@@ -119,8 +124,8 @@ pub fn scan() -> Result<Scan, String> {
         if let Some(free) = free_mb(&mount.0) {
             result.targets.push(Target { partition: p.path.clone(), disk: p.disk.clone(), fs: p.fs.clone(), label: p.label.clone(), free_mb: free, usb: p.usb });
         }
-        // Plików z Windowsa szukamy tylko tam, gdzie Windows umie pisać. Małe FAT to rozruch.
-        if ["ntfs", "exfat"].contains(&p.fs.as_str()) || (p.fs == "vfat" && p.size > 2 << 30) {
+        // Małe FAT to rozruch.
+        if p.fs != "vfat" || p.size > 2 << 30 {
             volumes.push(Volume { root: mount.0.clone(), partition: p.path, disk: p.disk, fs: p.fs, label: p.label });
             mounts.push(mount);
         }
@@ -231,7 +236,9 @@ pub fn stash(transfer: &Transfer, progress: &mut dyn FnMut(f64)) -> Result<(), S
         for line in report.failed.iter().take(50) {
             log(line);
         }
-        return Err(format!("kopia się nie udała ({} plików), dysk nie został ruszony. Pierwszy: {first}", report.failed.len()));
+        // FAT, exFAT i NTFS nie przyjmują części nazw, które w Linuksie są zwyczajne.
+        let hint = if !migrate::linux_fs(&target.fs) && transfer.items.iter().any(|i| migrate::linux_fs(&i.fs)) { " Dla plików z Linuksa weź dysk na kopię w formacie ext4." } else { "" };
+        return Err(format!("kopia się nie udała ({} plików), dysk nie został ruszony. Pierwszy: {first}{hint}", report.failed.len()));
     }
     sync_and_forget();
     Ok(())
@@ -260,7 +267,8 @@ pub fn restore(transfer: &Transfer, disk: &Disk, home: &str, locale: &str, progr
         if migrate::destroyed(disk, &item.partition, &item.disk) {
             let (Ok(usb), Some(n)) = (&usb, stashed.iter().position(|i| i == item)) else { continue };
             let from = slot(&usb.0.join(stash_name(&stashed)), n, item);
-            migrate::copy_tree(&from, &into, &Default::default(), &mut |b| meter.add(b), &mut report);
+            let keep = migrate::linux_fs(&item.fs) && transfer.stash.as_ref().is_some_and(|s| migrate::linux_fs(&s.fs));
+            migrate::copy_tree(&from, &into, &Default::default(), keep, &mut |b| meter.add(b), &mut report);
         } else {
             match sources.get(item) {
                 Ok(volume) => migrate::copy_item(item, &volume, &into, &mut |b| meter.add(b), &mut report),

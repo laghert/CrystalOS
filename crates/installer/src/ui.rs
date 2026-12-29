@@ -98,7 +98,7 @@ const HINTS: [&str; 9] = [
     "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
     "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
     "Jeśli nie wiesz, czego potrzebujesz, zostaw jak jest. Resztę dołożysz później.",
-    "Swoje pliki z Windowsa przeniesiesz w następnym kroku. Na kopię przyda się dysk USB.",
+    "Swoje stare pliki przeniesiesz w następnym kroku. Na kopię przyda się dysk USB.",
     "Nic nie musisz zaznaczać. Każdy program doinstalujesz później w sklepie LStore.",
     "Po kliknięciu „Zainstaluj” nie da się cofnąć zmian na dysku.",
     "Laptop podłącz do zasilania i nie zamykaj pokrywy.",
@@ -595,7 +595,7 @@ pub fn disk_step(ui: &Rc<Ui>, step: &str) {
     ui.hint_box.set_visible(step == "how");
     ui.subtitle.set_label(match (step, ui.advanced.get()) {
         ("how", _) => tr("Jak chcesz zainstalować CrystalOS?"),
-        ("files", _) => tr("Zabierz swoje pliki z Windowsa."),
+        ("files", _) => tr("Zabierz swoje pliki ze starego systemu."),
         (_, false) => tr("Na którym dysku zainstalować?"),
         (_, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
     });

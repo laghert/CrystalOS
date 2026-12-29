@@ -1,4 +1,4 @@
-//! Przenoszenie plików z Windowsa: co znaleźć, czego nie ruszać i jak skopiować.
+//! Przenoszenie plików ze starego systemu (Windows albo Linux): co znaleźć, czego nie ruszać i jak skopiować.
 //! Tu nie ma montowania ani uprawnień root: wszystko działa na już zamontowanym katalogu.
 
 use crate::config::{Disk, validate_device};
@@ -90,6 +90,11 @@ pub fn destroyed(disk: &Disk, partition: &str, on_disk: &str) -> bool {
     }
 }
 
+/// Partycja, która zostaje jako domowa: jej pliki są już na miejscu.
+pub fn kept_home(disk: &Disk, partition: &str) -> bool {
+    matches!(disk, Disk::Manual { home: Some(h), .. } if !h.format && h.device == partition)
+}
+
 impl Transfer {
     pub fn megabytes(&self) -> u64 {
         self.items.iter().map(|i| i.bytes).sum::<u64>().div_ceil(1 << 20)
@@ -110,10 +115,7 @@ impl Transfer {
             if !inside || !outside {
                 return Err("Niepoprawna ścieżka na liście plików.".into());
             }
-            if let Disk::Manual { home: Some(h), .. } = disk
-                && !h.format
-                && h.device == item.partition
-            {
+            if kept_home(disk, &item.partition) {
                 return Err("Pliki z partycji domowej już na niej są, nie trzeba ich przenosić.".into());
             }
         }
@@ -266,6 +268,64 @@ fn vdf(text: &str, key: &str) -> Option<String> {
     })
 }
 
+/// System plików, na którym leży Linux (albo dane z Linuksa).
+pub fn linux_fs(fs: &str) -> bool {
+    ["ext4", "btrfs", "xfs"].contains(&fs)
+}
+
+/// Gdzie mogą leżeć katalogi domowe: zwykły układ, subwolumeny btrfs i systemy atomic.
+fn home_roots(root: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = ["home", "@home", "var/home", "@/home", "root/home", "@rootfs/home"].iter().filter_map(|p| dig(root, p)).collect();
+    for base in ["ostree/deploy", "root/ostree/deploy"].iter().filter_map(|p| dig(root, p)) {
+        found.extend(names(&base).into_iter().map(|n| base.join(n).join("var/home")));
+    }
+    found.retain(|p| is_dir(p));
+    found
+}
+
+/// Ma w środku to, co zostawia pierwsze logowanie.
+fn looks_like_home(dir: &Path) -> bool {
+    [".config", ".local", ".bashrc", ".profile", ".zshrc"].iter().any(|f| dir.join(f).symlink_metadata().is_ok())
+}
+
+/// Katalogi domowe na partycji Linuksa, z nazwą konta.
+fn linux_homes(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut roots = home_roots(root);
+    // Partycja, która sama jest „/home”: konta leżą prosto na niej.
+    let top = roots.is_empty();
+    if top {
+        roots.push(root.to_path_buf());
+    }
+    roots
+        .iter()
+        .flat_map(|r| names(r).into_iter().map(move |n| (n.clone(), r.join(n))))
+        .filter(|(n, p)| !n.starts_with(['.', '@']) && n != "lost+found" && is_dir(p) && (!top || looks_like_home(p)))
+        .collect()
+}
+
+/// Narzędzia Steama, które udają gry.
+fn steam_tool(name: &str) -> bool {
+    ["Proton", "Steam Linux Runtime", "Steamworks"].iter().any(|p| name.starts_with(p))
+}
+
+/// Gry spoza Steama w `~/Games` (Lutris, Heroic).
+fn home_games(volume: usize, root: &Path) -> Vec<Game> {
+    let mut out = Vec::new();
+    for (_, home) in linux_homes(root) {
+        let mut dirs = vec![home.join("Games")];
+        dirs.push(home.join("Games/Heroic"));
+        for dir in dirs {
+            for name in names(&dir) {
+                let game = dir.join(&name);
+                if is_dir(&game) && name != "Heroic" && name != "Prefixes" {
+                    out.push(Game { name: name.clone(), launcher: "Linux", volume, paths: vec![Entry { from: rel(root, &game), to: name }] });
+                }
+            }
+        }
+    }
+    out
+}
+
 fn steam_games(volume: usize, root: &Path) -> Vec<Game> {
     let mut libraries: Vec<PathBuf> = ["Program Files (x86)/Steam", "Program Files/Steam"].iter().filter_map(|p| dig(root, p)).collect();
     for top in names(root) {
@@ -274,6 +334,15 @@ fn steam_games(volume: usize, root: &Path) -> Vec<Game> {
             libraries.push(dir.clone());
             libraries.extend(names(&dir).into_iter().map(|n| dir.join(n)).filter(|p| is_dir(p)));
         }
+    }
+    for (_, home) in linux_homes(root) {
+        const PLACES: [&str; 4] = [
+            ".local/share/Steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            ".var/app/com.valvesoftware.Steam/data/Steam",
+            "snap/steam/common/.local/share/Steam",
+        ];
+        libraries.extend(PLACES.iter().map(|p| home.join(p)).filter(|p| is_dir(p)));
     }
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
@@ -285,7 +354,7 @@ fn steam_games(volume: usize, root: &Path) -> Vec<Game> {
             let text = fs::read_to_string(apps.join(&file)).unwrap_or_default();
             let (Some(name), Some(dir)) = (vdf(&text, "name"), vdf(&text, "installdir")) else { continue };
             // „installdir” to sama nazwa folderu; cokolwiek innego to uszkodzony wpis.
-            if dir.contains(['/', '\\']) || !relative(&dir) || dir.is_empty() {
+            if dir.contains(['/', '\\']) || !relative(&dir) || dir.is_empty() || steam_tool(&name) {
                 continue;
             }
             let Some(game) = child(&apps, "common").and_then(|c| child(&c, &dir)).filter(|p| is_dir(p)) else { continue };
@@ -384,9 +453,49 @@ fn item(v: &Volume, kind: Kind, name: &str, sub: &str, paths: Vec<Entry>, exclud
     })
 }
 
-fn profile_items(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
+fn known(name: &str, folders: &[(usize, String)]) -> Option<usize> {
+    folders.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)).map(|(i, _)| *i)
+}
+
+fn default_folders() -> Vec<(usize, String)> {
+    FOLDERS.iter().enumerate().flat_map(|(i, (_, names))| names.iter().map(move |n| (i, n.to_string()))).collect()
+}
+
+/// Linux sam zapisuje, które foldery to Dokumenty, Pobrane itd. (w dowolnym języku).
+fn linux_folders(home: &Path) -> Vec<(usize, String)> {
+    const KEYS: [&str; 6] = ["DESKTOP", "DOCUMENTS", "DOWNLOAD", "PICTURES", "MUSIC", "VIDEOS"];
+    let text = fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
+    let mut found: Vec<(usize, String)> = text
+        .lines()
+        .filter_map(|l| {
+            let (key, value) = l.trim().strip_prefix("XDG_")?.split_once("_DIR=")?;
+            let name = value.trim_matches('"').strip_prefix("$HOME/")?.trim_end_matches('/');
+            (!name.is_empty() && !name.contains('/')).then(|| (KEYS.iter().position(|k| *k == key), name.to_string()))
+        })
+        .filter_map(|(i, n)| Some((i?, n)))
+        .collect();
+    found.extend(default_folders());
+    found
+}
+
+/// Pozycje jednego konta: sześć znanych folderów i reszta jako „luźne”.
+fn home_items(v: &Volume, user: &str, folders: [Vec<Entry>; 6], loose: Vec<Entry>, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
+    let mut out = Vec::new();
+    for ((kind, _), paths) in FOLDERS.iter().zip(folders) {
+        out.extend(item(v, *kind, user, "", paths, exclude));
+    }
+    out.extend(item(v, Kind::Loose, user, "", loose, exclude));
+    out
+}
+
+fn hidden_or_link(path: &Path, name: &str) -> bool {
+    name.starts_with('.') || skip_file(name) || path.symlink_metadata().is_ok_and(|m| m.is_symlink())
+}
+
+fn windows_items(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
     let mut out = Vec::new();
     let Some(users) = child(&v.root, "Users").filter(|p| is_dir(p)) else { return out };
+    let names_of_folders = default_folders();
     for user in names(&users) {
         let home = users.join(&user);
         if !is_dir(&home) || SKIP_PROFILES.contains(&user.to_ascii_lowercase().as_str()) {
@@ -395,19 +504,18 @@ fn profile_items(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
         let mut loose = Vec::new();
         // Foldery mogą leżeć w koncie albo, po włączeniu kopii OneDrive, w folderze OneDrive.
         let mut folders: [Vec<Entry>; 6] = Default::default();
-        let known = |name: &str| FOLDERS.iter().position(|(_, n)| n.iter().any(|x| x.eq_ignore_ascii_case(name)));
         for name in names(&home) {
             let path = home.join(&name);
             let lower = name.to_ascii_lowercase();
-            if path.symlink_metadata().is_ok_and(|m| m.is_symlink()) || name.starts_with('.') || SKIP_PROFILE.contains(&lower.as_str()) || skip_file(&name) {
+            if hidden_or_link(&path, &name) || SKIP_PROFILE.contains(&lower.as_str()) {
                 continue;
             }
-            if let Some(i) = known(&name).filter(|_| is_dir(&path)) {
+            if let Some(i) = known(&name, &names_of_folders).filter(|_| is_dir(&path)) {
                 folders[i].push(Entry { from: rel(&v.root, &path), to: String::new() });
             } else if lower.starts_with("onedrive") && is_dir(&path) {
                 for inner in names(&path) {
                     let sub = path.join(&inner);
-                    match known(&inner).filter(|_| is_dir(&sub)) {
+                    match known(&inner, &names_of_folders).filter(|_| is_dir(&sub)) {
                         Some(i) => folders[i].push(Entry { from: rel(&v.root, &sub), to: String::new() }),
                         None => loose.push(Entry { from: rel(&v.root, &sub), to: format!("OneDrive/{inner}") }),
                     }
@@ -416,12 +524,37 @@ fn profile_items(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
                 loose.push(Entry { from: rel(&v.root, &path), to: name });
             }
         }
-        for ((kind, _), paths) in FOLDERS.iter().zip(folders) {
-            out.extend(item(v, *kind, &user, "", paths, exclude));
-        }
-        out.extend(item(v, Kind::Loose, &user, "", loose, exclude));
+        out.extend(home_items(v, &user, folders, loose, exclude));
     }
     out
+}
+
+fn linux_items(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Vec<Item> {
+    let mut out = Vec::new();
+    for (user, home) in linux_homes(&v.root) {
+        let names_of_folders = linux_folders(&home);
+        let mut folders: [Vec<Entry>; 6] = Default::default();
+        let mut loose = Vec::new();
+        for name in names(&home) {
+            let path = home.join(&name);
+            // „snap” to dane programów, nie pliki użytkownika.
+            if hidden_or_link(&path, &name) || name == "snap" {
+                continue;
+            }
+            match known(&name, &names_of_folders).filter(|_| is_dir(&path)) {
+                Some(i) => folders[i].push(Entry { from: rel(&v.root, &path), to: String::new() }),
+                None => loose.push(Entry { from: rel(&v.root, &path), to: name }),
+            }
+        }
+        out.extend(home_items(v, &user, folders, loose, exclude));
+    }
+    out
+}
+
+/// Dysk Linuksa bez systemu i bez kont: zwykłe dane. Rozruchowe i systemowe partycje odpadają.
+fn linux_data(root: &Path) -> bool {
+    const SYSTEM: [&str; 10] = ["etc", "usr", "var", "boot", "ostree", "@", "root", "grub", "grub2", "loader"];
+    linux_homes(root).is_empty() && home_roots(root).is_empty() && !names(root).iter().any(|n| SYSTEM.contains(&n.as_str()) || n.starts_with("vmlinuz"))
 }
 
 fn drive_item(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Option<Item> {
@@ -429,7 +562,7 @@ fn drive_item(v: &Volume, exclude: &BTreeSet<PathBuf>) -> Option<Item> {
         .into_iter()
         .filter(|n| {
             let lower = n.to_ascii_lowercase();
-            !n.starts_with(['$', '.']) && !SKIP_ROOT.contains(&lower.as_str()) && !skip_file(n) && !v.root.join(n).symlink_metadata().is_ok_and(|m| m.is_symlink())
+            !n.starts_with(['$', '.']) && !["lost+found", "timeshift"].contains(&lower.as_str()) && !SKIP_ROOT.contains(&lower.as_str()) && !skip_file(n) && !v.root.join(n).symlink_metadata().is_ok_and(|m| m.is_symlink())
         })
         .filter(|n| child(&v.root.join(n), "steamapps").is_none())
         .map(|n| Entry { from: n.clone(), to: n })
@@ -445,6 +578,7 @@ pub fn scan(volumes: &[Volume]) -> Vec<Item> {
     for (i, v) in volumes.iter().enumerate() {
         games.extend(steam_games(i, &v.root));
         games.extend(folder_games(i, &v.root));
+        games.extend(home_games(i, &v.root));
     }
     let mut taken = BTreeSet::new();
     // Epic jest pierwszy, więc ta sama gra znaleziona po folderze nie wejdzie drugi raz.
@@ -452,8 +586,15 @@ pub fn scan(volumes: &[Volume]) -> Vec<Item> {
     let mut out = Vec::new();
     for (i, v) in volumes.iter().enumerate() {
         let exclude: BTreeSet<PathBuf> = games.iter().filter(|g| g.volume == i).flat_map(|g| g.paths.iter().map(|e| v.root.join(&e.from))).collect();
-        out.extend(profile_items(v, &exclude));
-        out.extend(drive_item(v, &exclude));
+        if linux_fs(&v.fs) {
+            out.extend(linux_items(v, &exclude));
+            if linux_data(&v.root) {
+                out.extend(drive_item(v, &exclude));
+            }
+        } else {
+            out.extend(windows_items(v, &exclude));
+            out.extend(drive_item(v, &exclude));
+        }
     }
     for g in games {
         let v = &volumes[g.volume];
@@ -476,9 +617,9 @@ pub fn folder(kind: Kind, locale: &str) -> &'static str {
         Kind::Pictures => ["Obrazy", "Bilder", "Зображення", "Pictures"],
         Kind::Music => ["Muzyka", "Musik", "Музика", "Music"],
         Kind::Videos => ["Wideo", "Videos", "Відео", "Videos"],
-        Kind::Loose => ["Inne pliki z Windows", "Weitere Windows-Dateien", "Інші файли з Windows", "Other Windows files"],
-        Kind::Drive => ["Dyski z Windows", "Windows-Laufwerke", "Диски з Windows", "Windows drives"],
-        Kind::Game => ["Gry z Windows", "Windows-Spiele", "Ігри з Windows", "Windows games"],
+        Kind::Loose => ["Inne pliki", "Weitere Dateien", "Інші файли", "Other files"],
+        Kind::Drive => ["Z innych dysków", "Von anderen Laufwerken", "З інших дисків", "From other drives"],
+        Kind::Game => ["Stare gry", "Alte Spiele", "Старі ігри", "Old games"],
     };
     names[lang]
 }
@@ -524,7 +665,7 @@ fn numbered(path: &Path, n: u32) -> PathBuf {
     path.with_file_name(format!("{stem} ({n}){ext}"))
 }
 
-fn copy_file(src: &Path, dst: &Path, done: &mut dyn FnMut(u64)) -> io::Result<PathBuf> {
+fn copy_file(src: &Path, dst: &Path, keep_mode: bool, done: &mut dyn FnMut(u64)) -> io::Result<PathBuf> {
     // Nigdy nie nadpisujemy: ten sam plik pomijamy, inny dostaje numer.
     let mut to = dst.to_path_buf();
     let mut n = 2;
@@ -552,6 +693,11 @@ fn copy_file(src: &Path, dst: &Path, done: &mut dyn FnMut(u64)) -> io::Result<Pa
         let _ = fs::remove_file(&to);
         return Err(e);
     }
+    if keep_mode {
+        // Skrypty i programy z Linuksa mają się dalej uruchamiać. Z NTFS wszystko wygląda na
+        // wykonywalne, więc tam tego nie przenosimy.
+        let _ = from.metadata().and_then(|m| out.set_permissions(m.permissions()));
+    }
     if let Some(time) = modified {
         // Daty zdjęć i dokumentów mają zostać; brak tej możliwości to nie błąd.
         let _ = out.set_modified(time);
@@ -560,7 +706,7 @@ fn copy_file(src: &Path, dst: &Path, done: &mut dyn FnMut(u64)) -> io::Result<Pa
 }
 
 /// Kopiuje plik albo katalog. Dowiązania i pliki specjalne pomija; błędy zbiera i idzie dalej.
-pub fn copy_tree(src: &Path, dst: &Path, exclude: &BTreeSet<PathBuf>, done: &mut dyn FnMut(u64), report: &mut Report) {
+pub fn copy_tree(src: &Path, dst: &Path, exclude: &BTreeSet<PathBuf>, keep_mode: bool, done: &mut dyn FnMut(u64), report: &mut Report) {
     if exclude.contains(src) {
         return;
     }
@@ -576,7 +722,7 @@ pub fn copy_tree(src: &Path, dst: &Path, exclude: &BTreeSet<PathBuf>, done: &mut
             Ok(entries) => {
                 for entry in entries {
                     match entry {
-                        Ok(e) => copy_tree(&e.path(), &dst.join(e.file_name()), exclude, done, report),
+                        Ok(e) => copy_tree(&e.path(), &dst.join(e.file_name()), exclude, keep_mode, done, report),
                         Err(e) => report.failed.push(format!("{}: {e}", src.display())),
                     }
                 }
@@ -585,7 +731,7 @@ pub fn copy_tree(src: &Path, dst: &Path, exclude: &BTreeSet<PathBuf>, done: &mut
         }
     } else if meta.is_file() && !src.file_name().is_some_and(|n| skip_file(&n.to_string_lossy())) {
         let parent = dst.parent().map_or(Ok(()), fs::create_dir_all);
-        match parent.and_then(|()| copy_file(src, dst, done)) {
+        match parent.and_then(|()| copy_file(src, dst, keep_mode, done)) {
             Ok(to) => report.copied.push((src.to_path_buf(), to)),
             Err(e) => report.failed.push(format!("{}: {e}", src.display())),
         }
@@ -597,7 +743,7 @@ pub fn copy_item(item: &Item, volume: &Path, into: &Path, done: &mut dyn FnMut(u
     let exclude = item.exclude.iter().map(|p| volume.join(p)).collect();
     for e in &item.paths {
         let dst = if e.to.is_empty() { into.to_path_buf() } else { into.join(&e.to) };
-        copy_tree(&volume.join(&e.from), &dst, &exclude, done, report);
+        copy_tree(&volume.join(&e.from), &dst, &exclude, linux_fs(&item.fs), done, report);
     }
 }
 
@@ -695,6 +841,38 @@ mod tests {
         assert!(verify(&report, &mut |_| {}).is_empty());
         fs::write(out.0.join("Gry/save.txt"), "Z").unwrap();
         assert_eq!(verify(&report, &mut |_| {}).len(), 1);
+    }
+
+    #[test]
+    fn finds_linux_homes_in_any_layout() {
+        let t = Tmp::new("linux");
+        t.file("etc/fstab", "x");
+        t.file("@home/jan/.config/user-dirs.dirs", "XDG_DOCUMENTS_DIR=\"$HOME/Papiery\"\n");
+        t.file("@home/jan/Papiery/a.txt", "a");
+        t.file("@home/jan/Downloads/b.iso", "b");
+        t.file("@home/jan/projekt/run.sh", "c");
+        t.file("@home/jan/.ssh/id", "klucz");
+        t.file("@home/jan/snap/x", "x");
+        t.file("@home/jan/Games/Heroic/Hades/h.bin", "g");
+        t.file("@home/jan/.local/share/Steam/steamapps/appmanifest_1.acf", "\"name\" \"Proton 9\"\n\"installdir\" \"Proton\"\n");
+        t.file("@home/jan/.local/share/Steam/steamapps/common/Proton/p", "p");
+        let items = scan(&[Volume { root: t.0.clone(), partition: "/dev/sdb2".into(), disk: "/dev/sdb".into(), fs: "btrfs".into(), label: String::new() }]);
+        let mut found: Vec<_> = items.iter().map(|i| (format!("{:?}", i.kind), i.files)).collect();
+        found.sort();
+        let want = [("Documents", 1), ("Downloads", 1), ("Game", 1), ("Loose", 1)];
+        assert_eq!(found, want.map(|(k, n)| (k.to_string(), n)));
+    }
+
+    #[test]
+    fn a_boot_partition_is_not_mistaken_for_data() {
+        let t = Tmp::new("boot");
+        t.file("vmlinuz-6.1", "x");
+        t.file("grub2/grub.cfg", "x");
+        let volume = |root: &Path| Volume { root: root.to_path_buf(), partition: "/dev/sda2".into(), disk: "/dev/sda".into(), fs: "ext4".into(), label: String::new() };
+        assert!(scan(&[volume(&t.0)]).is_empty());
+        let data = Tmp::new("data");
+        data.file("filmy/a.mkv", "x");
+        assert_eq!(scan(&[volume(&data.0)])[0].kind, Kind::Drive);
     }
 
     #[test]

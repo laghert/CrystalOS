@@ -1,4 +1,4 @@
-//! Trzeci krok strony dysku: które pliki z Windowsa zabrać na nowy system.
+//! Trzeci krok strony dysku: które pliki ze starego systemu zabrać na nowy.
 
 use super::*;
 use crate::ui::{disk_step, refresh_next};
@@ -31,7 +31,7 @@ impl Files {
 
     fn selection(&self, disk: &Disk) -> Option<Transfer> {
         let Some(Ok(scan)) = &self.scan else { return None };
-        let items: Vec<Item> = scan.items.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(i, _)| i.clone()).collect();
+        let items: Vec<Item> = scan.items.iter().zip(&self.picked).filter(|(i, p)| **p && !migrate::kept_home(disk, &i.partition)).map(|(i, _)| i.clone()).collect();
         if items.is_empty() {
             return None;
         }
@@ -200,7 +200,7 @@ pub fn show_files(ui: &Rc<Ui>) {
         None => return,
     };
     if !scan.locked.is_empty() {
-        body.append(&label(&trf("⚠  Zaszyfrowane BitLockerem, nie da się odczytać: {list}. Jeśli są tam Twoje pliki, wróć do Windowsa i wyłącz BitLocker.", &[("list", &scan.locked.join(", "))]), "c-badge-warn"));
+        body.append(&label(&trf("⚠  Zaszyfrowane albo LVM, nie da się odczytać: {list}. Jeśli są tam Twoje pliki, zrób ich kopię w starym systemie.", &[("list", &scan.locked.join(", "))]), "c-badge-warn"));
     }
     if scan.items.iter().any(|i| i.cloud > 0) {
         body.append(&label(tr("⚠  Część plików jest tylko w chmurze OneDrive i nie ma ich na dysku. Nie skopiują się."), "c-badge-warn"));
@@ -215,7 +215,7 @@ pub fn show_files(ui: &Rc<Ui>) {
     let games = column(4);
     let many_users = scan.items.iter().filter(|i| i.kind == Kind::Documents).count() > 1;
     let disk = ui.cfg.borrow().disk.clone();
-    for (n, item) in scan.items.iter().enumerate() {
+    for (n, item) in scan.items.iter().enumerate().filter(|(_, i)| !migrate::kept_home(&disk, &i.partition)) {
         let mut title = match item.kind {
             Kind::Game => format!("{} ({})", item.name, item.sub),
             Kind::Drive => format!("{} {}", tr(kind_name(item.kind)), item.name),
