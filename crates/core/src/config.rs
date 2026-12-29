@@ -21,6 +21,9 @@ pub struct InstallConfig {
     #[serde(default)]
     pub apps: Vec<String>,
     pub disk: Disk,
+    /// Pliki z Windowsa do przeniesienia na nowe konto.
+    #[serde(default)]
+    pub transfer: Option<crate::migrate::Transfer>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -38,7 +41,7 @@ impl std::fmt::Debug for User {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub enum Disk {
     /// Cały dysk: EFI + /boot + Btrfs (subwolumeny root, home, swap).
@@ -66,7 +69,7 @@ impl std::fmt::Debug for Disk {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomePartition {
     pub device: String,
     pub filesystem: String,
@@ -151,6 +154,9 @@ impl InstallConfig {
                 }
             }
         }
+        if let Some(t) = &self.transfer {
+            t.validate(&self.disk)?;
+        }
         Ok(())
     }
 }
@@ -231,6 +237,7 @@ pub fn sample() -> InstallConfig {
         compat: vec!["appimage".into()],
         apps: vec!["firefox".into()],
         disk: Disk::Auto { device: "/dev/vda".into(), passphrase: None, swap_gb: 4 },
+        transfer: None,
     }
 }
 

@@ -5,7 +5,7 @@ use crate::theme::Theme;
 use crate::widgets::{column, label, row};
 use crate::zywy::{Mood, Zywy};
 use crate::{pages, system, theme};
-use adw::prelude::*;
+use gtk::prelude::*;
 use crystalos_core::catalog::Catalog;
 use crystalos_core::config::{Disk, InstallConfig, User};
 use crystalos_core::size::estimate;
@@ -16,7 +16,7 @@ pub struct Ui {
     pub live: bool,
     pub catalog: Catalog,
     pub cfg: RefCell<InstallConfig>,
-    pub win: adw::ApplicationWindow,
+    pub win: gtk::ApplicationWindow,
     pub stage: gtk::Overlay,
     /// Miejsce na układ bieżącego motywu.
     pub shell: gtk::Box,
@@ -41,7 +41,10 @@ pub struct Ui {
     /// Chwilowa zmiana rozmiaru po zaznaczeniu czegoś i ostatnio pokazane wartości.
     pub delta: gtk::Label,
     sizes: Cell<(u64, u64)>,
-    counting: RefCell<Option<adw::TimedAnimation>>,
+    /// Numer ostatniego przeliczania rozmiaru, żeby starsze się zatrzymało.
+    counting: Cell<u32>,
+    /// Przesuwane podświetlenie etapu (tylko w motywie na Calcite).
+    pub indicator: RefCell<Option<calcite::indicator::IndicatorBox>>,
     /// Model wybranego dysku, do ostrzeżeń przed skasowaniem.
     pub disk_name: RefCell<String>,
     pub danger: gtk::Label,
@@ -68,6 +71,9 @@ pub struct Ui {
     /// Dwa kroki strony dysku: „jak” i „gdzie”.
     pub disk_steps: gtk::Stack,
     pub disk_art: gtk::DrawingArea,
+    /// Trzeci krok: pliki z Windowsa.
+    pub files: RefCell<pages::Files>,
+    pub files_box: gtk::Box,
     /// Krótka rada pod treścią ekranu i jej ramka (znika w czasie instalacji).
     pub hint: gtk::Label,
     pub hint_box: gtk::Box,
@@ -95,7 +101,7 @@ const HINTS: [&str; 9] = [
     "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
     "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
     "Jeśli nie wiesz, czego potrzebujesz, zostaw jak jest. Resztę dołożysz później.",
-    "Zanim wyczyścisz dysk, skopiuj ważne pliki w bezpieczne miejsce.",
+    "Swoje stare pliki przeniesiesz w następnym kroku. Na kopię przyda się dysk USB.",
     "Nic nie musisz zaznaczać. Każdy program doinstalujesz później w sklepie LStore.",
     "Po kliknięciu „Zainstaluj” nie da się cofnąć zmian na dysku.",
     "Laptop podłącz do zasilania i nie zamykaj pokrywy.",
@@ -181,12 +187,22 @@ pub fn refresh_size(ui: &Rc<Ui>) {
             }
         });
     }
-    let label = ui.size.clone();
     let mix = move |a: u64, b: u64, t: f64| (a as f64 + (b as f64 - a as f64) * t).round() as u64;
-    let target = adw::CallbackAnimationTarget::new(move |t| label.set_label(&size_text(mix(download, s.download, t), mix(disk, s.disk, t))));
-    let animation = adw::TimedAnimation::new(&ui.size, 0.0, 1.0, 350, target);
-    animation.play();
-    ui.counting.replace(Some(animation));
+    let run = ui.counting.get() + 1;
+    ui.counting.set(run);
+    let (u, start) = (ui.clone(), Cell::new(None));
+    ui.size.add_tick_callback(move |label, clock| {
+        if u.counting.get() != run {
+            return gtk::glib::ControlFlow::Break;
+        }
+        let now = clock.frame_time();
+        let t = ((now - start.get().unwrap_or(now)) as f64 / 350_000.0).min(1.0);
+        start.set(start.get().or(Some(now)));
+        // Szybki start i łagodne wyhamowanie.
+        let eased = 1.0 - (1.0 - t).powi(3);
+        label.set_label(&size_text(mix(download, s.download, eased), mix(disk, s.disk, eased)));
+        if t < 1.0 { gtk::glib::ControlFlow::Continue } else { gtk::glib::ControlFlow::Break }
+    });
 }
 
 /// Kliknięcie w ukończony etap wraca prosto do niego.
@@ -273,7 +289,7 @@ fn step_row(i: usize) -> gtk::Box {
     b
 }
 
-pub fn build(app: &adw::Application, live: bool) {
+pub fn build(app: &gtk::Application, live: bool) {
     let catalog = Catalog::builtin();
     // Zrzuty ekranu i przeglądanie stron bez klikania; tylko „na sucho”.
     let env = |name: &str| (!live).then(|| std::env::var(name).ok()).flatten();
@@ -290,6 +306,7 @@ pub fn build(app: &adw::Application, live: bool) {
         compat: vec!["appimage".into()],
         apps: catalog.app.iter().filter(|a| a.id == "firefox").map(|a| a.id.clone()).collect(),
         disk: Disk::Auto { device: String::new(), passphrase: None, swap_gb: 4 },
+        transfer: None,
     };
     if demo.is_some() {
         cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
@@ -299,12 +316,12 @@ pub fn build(app: &adw::Application, live: bool) {
         cfg.locale = locale.1.into();
     }
     i18n::set(&cfg.locale);
-    let win = adw::ApplicationWindow::builder().application(app).default_width(1280).default_height(800).width_request(360).height_request(300).build();
+    let win = gtk::ApplicationWindow::builder().application(app).default_width(1280).default_height(800).width_request(360).height_request(300).build();
     let ui = assemble(win.clone(), live, cfg, start_theme);
     let start = demo.unwrap_or(0).min(PAGES.len() - 1);
     show(&ui, start);
-    if env("CRYSTALOS_SUB").is_some() {
-        disk_step(&ui, true);
+    if let Some(sub) = env("CRYSTALOS_SUB") {
+        disk_step(&ui, if sub == "files" { "files" } else { "where" });
     }
     win.fullscreen();
     win.present();
@@ -328,11 +345,11 @@ pub fn retranslate(ui: &Ui, reply: &'static str) {
     });
 }
 
-fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_theme: Theme) -> Rc<Ui> {
+fn assemble(win: gtk::ApplicationWindow, live: bool, cfg: InstallConfig, start_theme: Theme) -> Rc<Ui> {
     let catalog = Catalog::builtin();
     let stage = gtk::Overlay::new();
     win.set_title(Some(tr("Instalator CrystalOS")));
-    win.set_content(Some(&stage));
+    win.set_child(Some(&stage));
     let ui = Rc::new(Ui {
         live,
         catalog,
@@ -357,7 +374,8 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
         tail: tail(),
         delta: gtk::Label::builder().css_classes(["c-delta"]).valign(gtk::Align::Center).visible(false).build(),
         sizes: Cell::default(),
-        counting: RefCell::default(),
+        counting: Cell::new(0),
+        indicator: RefCell::default(),
         disk_name: RefCell::default(),
         danger: label("", "c-danger"),
         games: gtk::Button::builder().label(tr("Zagraj, żeby umilić czekanie")).css_classes(["c-button"]).halign(gtk::Align::Start).build(),
@@ -379,6 +397,8 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
         disk_size_mb: Cell::new(0),
         disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
         disk_art: gtk::DrawingArea::new(),
+        files: RefCell::default(),
+        files_box: crate::widgets::column(10),
         hint: label("", "c-hint-text"),
         hint_box: gtk::Box::builder().spacing(12).css_classes(["c-hint"]).build(),
         pokes: Cell::new(0),
@@ -427,7 +447,7 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
             gtk::ShortcutTrigger::parse_string(trigger),
             Some(gtk::CallbackAction::new(move |_, _| {
                 let button = if forward { &u.next } else { &u.back };
-                if button.is_visible() {
+                if button.is_visible() && button.is_sensitive() {
                     button.emit_clicked();
                 }
                 gtk::glib::Propagation::Stop
@@ -438,10 +458,10 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
 
     let u = ui.clone();
     ui.back.connect_clicked(move |_| {
-        if u.page.get() == 5 && u.disk_steps.visible_child_name().as_deref() == Some("where") {
-            disk_step(&u, false);
-        } else {
-            show(&u, u.page.get().saturating_sub(1));
+        match (u.page.get(), u.disk_steps.visible_child_name().as_deref()) {
+            (5, Some("where")) => disk_step(&u, "how"),
+            (5, Some("files")) => disk_step(&u, "where"),
+            (page, _) => show(&u, page.saturating_sub(1)),
         }
     });
     let u = ui.clone();
@@ -477,11 +497,14 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
         }
     }
     ui.position.set(page as f64);
+    if let Some(indicator) = ui.indicator.borrow().as_ref() {
+        indicator.select(ui.steps.get(page).map(Cast::upcast_ref));
+    }
     mark_phases(ui);
     relabel(ui);
     ui.hint.set_label(tr(HINTS[page]));
     // Na gęstych ekranach rada zabierałaby miejsce treści.
-    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("where");
+    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() != Some("how");
     ui.hint_box.set_visible(page == 0 || (page == 5 && !place));
     refresh_next(ui);
     let (mood, text) = MOODS[page];
@@ -489,9 +512,14 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     // Powitanie i sama instalacja; reszta ekranów bez komentarza.
     show_bubble(ui, page == 0 || page >= 8);
     if page == 5 {
-        // Z dalszych stron wraca się od razu do wyboru dysku.
-        disk_step(ui, before > 5);
+        // Z dalszych stron wraca się od razu do wyboru dysku albo plików.
+        match before {
+            6 => pages::back_to_files(ui),
+            b if b > 5 => disk_step(ui, "where"),
+            _ => disk_step(ui, "how"),
+        }
     }
+    enter(ui);
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
     ui.size.set_visible(page < 8);
@@ -509,8 +537,38 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     }
 }
 
+/// Karty nowej strony wchodzą jedna po drugiej (motyw na Calcite; retro zostają skokowe).
+fn enter(ui: &Ui) {
+    if ui.theme.get() != Theme::Crystal {
+        return;
+    }
+    let Some(mut widget) = ui.stack.visible_child() else { return };
+    // Strona siedzi w przewijanym oknie: szukamy jej pudełka.
+    while !widget.has_css_class("c-page") {
+        match widget.first_child() {
+            Some(child) => widget = child,
+            None => return,
+        }
+    }
+    let mut next = widget.first_child();
+    let mut n = 0;
+    while let Some(part) = next {
+        next = part.next_sibling();
+        if part.is_visible() {
+            calcite::motion::fade_in_after(&part, 0.035 * f64::from(n.min(6)));
+            n += 1;
+        }
+    }
+}
+
 /// Na stronie pulpitu bez gotowego obrazu nie da się iść dalej i od razu widać dlaczego.
 pub fn refresh_next(ui: &Ui) {
+    if ui.page.get() == 5 {
+        // Dopóki szukamy plików, nie da się ich przypadkiem pominąć.
+        let files = ui.disk_steps.visible_child_name().as_deref() == Some("files");
+        ui.next.set_sensitive(!(files && ui.files.borrow().scanning()));
+        return;
+    }
     let blocked = ui.page.get() == 3 && !crate::desktop::PUBLISHED.contains(&ui.cfg.borrow().desktop.as_str());
     ui.next.set_sensitive(!blocked);
     if ui.page.get() == 3 {
@@ -584,21 +642,42 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
 }
 
 /// Przełącza stronę dysku między pytaniem „jak” a wyborem „gdzie”.
-pub fn disk_step(ui: &Ui, place: bool) {
-    ui.disk_steps.set_visible_child_name(if place { "where" } else { "how" });
+pub fn disk_step(ui: &Rc<Ui>, step: &str) {
+    ui.disk_steps.set_visible_child_name(step);
     set_error(ui, "");
-    ui.hint_box.set_visible(!place);
-    ui.subtitle.set_label(match (place, ui.advanced.get()) {
-        (false, _) => tr("Jak chcesz zainstalować CrystalOS?"),
-        (true, false) => tr("Na którym dysku zainstalować?"),
-        (true, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
+    ui.hint_box.set_visible(step == "how");
+    ui.subtitle.set_label(match (step, ui.advanced.get()) {
+        ("how", _) => tr("Jak chcesz zainstalować CrystalOS?"),
+        ("files", _) => tr("Zabierz swoje pliki ze starego systemu."),
+        (_, false) => tr("Na którym dysku zainstalować?"),
+        (_, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
     });
+    if step == "files" {
+        pages::show_files(ui);
+    }
+    if let Some(child) = ui.disk_steps.visible_child() {
+        calcite::motion::fade_in(&child);
+    }
+    refresh_next(ui);
 }
 
 fn advance(ui: &Rc<Ui>) {
     let page = ui.page.get();
     if page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("how") {
-        disk_step(ui, true);
+        disk_step(ui, "where");
+        return;
+    }
+    let files_step = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("files");
+    if files_step {
+        if ui.files.borrow().scanning() {
+            return;
+        }
+        if let Err(e) = pages::apply_files(ui) {
+            set_error(ui, &message(&e));
+            say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
+            return;
+        }
+        show(ui, page + 1);
         return;
     }
     if page == 1 && ui.live {
@@ -620,9 +699,17 @@ fn advance(ui: &Rc<Ui>) {
         });
         return;
     }
+    if page == 5 {
+        // Stary wybór plików mógł dotyczyć innego dysku.
+        ui.cfg.borrow_mut().transfer = None;
+    }
     if let Err(e) = check_page(ui, page) {
         set_error(ui, &message(&e));
         say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
+        return;
+    }
+    if page == 5 && ui.files.borrow().worth_asking() {
+        disk_step(ui, "files");
         return;
     }
     show(ui, page + 1);

@@ -131,3 +131,4 @@ window.t-win9x entry.c-test { background: #ffffff; color: #000000; border: 2px s
 .t-win9x .c-account .c-head { padding-top: 0; }
 window.t-win9x .c-account entry.c-entry { min-height: 28px; }
 window.t-win9x .c-account button.c-choice { padding: 2px 6px; }
+.t-win9x .c-tabs { color: #000000; }

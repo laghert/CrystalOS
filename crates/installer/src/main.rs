@@ -3,6 +3,7 @@
 
 mod bryla;
 mod desktop;
+mod dialog;
 mod gry;
 mod i18n;
 mod pages;
@@ -15,7 +16,7 @@ mod ui;
 mod widgets;
 mod zywy;
 
-use adw::prelude::*;
+use gtk::prelude::*;
 
 /// Dokłada do czcionek tego programu Nunito (Akwarium) i pikselową (Retro 98).
 /// Przez pliki tymczasowe, bo Pango czyta czcionki z dysku.
@@ -39,10 +40,21 @@ fn main() -> gtk::glib::ExitCode {
     let live = args.iter().any(|a| a == "--live");
     // W ISO jedna kopia; „na sucho” każde uruchomienie to nowe okno, inaczej wraca stare.
     let flags = if live { gtk::gio::ApplicationFlags::empty() } else { gtk::gio::ApplicationFlags::NON_UNIQUE };
-    let app = adw::Application::builder().application_id("dev.crystalos.Installer").flags(flags).build();
+    let app = gtk::Application::builder().application_id("dev.crystalos.Installer").flags(flags).build();
     app.connect_startup(|_| {
         load_fonts();
-        crystalos_ui::theme::install(true);
+        // Bez libadwaity: ciemna wersja motywu GTK i czcionka, której na ISO nikt inny nie ustawi.
+        if let Some(settings) = gtk::Settings::default() {
+            // GTK 4.20 ma na to nową właściwość; starsze znają tylko tamtą.
+            if let Some(scheme) = settings.find_property("gtk-interface-color-scheme") {
+                if let Some(dark) = gtk::glib::EnumClass::with_type(scheme.value_type()).and_then(|c| c.to_value_by_nick("dark")) {
+                    settings.set_property_from_value("gtk-interface-color-scheme", &dark);
+                }
+            } else {
+                settings.set_property("gtk-application-prefer-dark-theme", true);
+            }
+            settings.set_gtk_font_name(Some("Inter 11"));
+        }
         if let Some(display) = gtk::gdk::Display::default() {
             calcite::style::install(&display);
             let provider = gtk::CssProvider::new();
