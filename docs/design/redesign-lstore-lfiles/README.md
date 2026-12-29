@@ -1,7 +1,8 @@
 # LStore i LFiles: redesign na Calcite
 
-Propozycja do akceptacji. Kod aplikacji nie jest jeszcze zmieniony. Makiety to rysunki w HTML
-(ciemny motyw, 1280×800, przykładowe dane), nie zrzuty z GTK.
+Wdrożone na gałęziach `claude/modest-wright-y09gbu` (CrystalDE, LStore, LFiles), różnice wobec
+projektu są w sekcji „Stan wdrożenia”. Makiety to rysunki w HTML (ciemny motyw, 1280×800,
+przykładowe dane), nie zrzuty z GTK.
 
 ## Kierunek
 
@@ -55,25 +56,23 @@ tryb offline, potwierdzenia instalacji z ostrzeżeniami, tryb jasny.
 | F10 | Animacje: CSS `@keyframes`, `Revealer`, `adw::TimedAnimation` | sprężyny (`Reveal`, `fade_in`) | zgodność z zasadami CrystalDE |
 | F11 | Kropki tagów rysowane Cairo | zwykłe widżety ze stylem | jw. |
 
-Skrót F5 dziś odświeża widok. W dwóch panelach miałby kopiować, a F6 zostałoby przenoszeniem
-(dziś: F6 kopiuje, Shift+F6 przenosi). To zmiana przyzwyczajeń, do potwierdzenia.
-
-Pauza kopiowania (F9) to nowa funkcja, wymaga zmian w `fileops.rs`. Daty, aparat i miejsce
-w inspektorze oraz zakres „Cały komputer” i przełącznik treści też trzeba sprawdzić w kodzie
-przed obietnicą.
+W dwóch panelach F5 kopiuje, a F6 przenosi (wcześniej F6 i Shift+F6). W jednym panelu F5 nadal
+odświeża.
 
 Bez zmian w układzie, tylko nowy styl: widoki kolumn i galerii, Właściwości, archiwa, narzędzia
 wideo, PDF i obrazu, zmiana wielu nazw.
 
-## Praca w Calcite
+## Stan wdrożenia
 
-Dzisiaj jest: `Segmented`, `IndicatorBox`, `Reveal`, `motion`, `grid_layout`, `glyph_grid`, `style`.
-Do dopisania: `tokens`, `AppShell`, `Sidebar`, `SearchField`, `Button`, `ListRow`/`Card`,
-`Progress`/`OpQueue`, `ContextMenu`, `EmptyState`/`Toast`.
+Calcite dostał motyw, szkielet okna, panel boczny, menu, kartę operacji, wiersze formularzy,
+okna dialogowe i karty.
 
-## Kolejność wdrożenia
+Czego brakuje wobec makiet:
 
-1. Calcite: tokeny i nowe klocki (CrystalDE).
-2. LStore: szkielet i nawigacja, potem Biblioteka i strona programu.
-3. LFiles: usunięcie libadwaity (największe ryzyko: karty, dialogi, toasty), potem układ.
-4. Tryb jasny, klawiatura, ograniczony ruch; nowe skróty commitów w `images/sources.lock`.
+- LFiles F4: wyniki wyszukiwania nie są grupowane według daty.
+- LFiles F5: inspektor pokazuje wymiary, datę i tagi, ale nie aparat ani miejsce (wymagają EXIF).
+
+Przed scaleniem:
+
+- gałęzie LStore i LFiles budują się tylko z gałęzią CrystalDE, więc scala się je razem;
+- `images/sources.lock` wskazuje commity z gałęzi; po scaleniu squashem trzeba je podmienić.
