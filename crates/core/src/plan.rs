@@ -71,7 +71,13 @@ pub struct Options {
 
 pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<Vec<Step>, String> {
     cfg.validate(catalog)?;
-    let image = opts.source_image.clone().unwrap_or_else(|| cfg.image_ref());
+    // Obraz z płyty („oci:…”) trafia do magazynu pod tą samą nazwą co z rejestru, więc dalsza
+    // instalacja i późniejsze aktualizacje wyglądają tak samo.
+    let embedded = opts.source_image.as_deref().filter(|s| s.starts_with("oci:"));
+    let image = match embedded {
+        Some(_) => cfg.image_ref(),
+        None => opts.source_image.clone().unwrap_or_else(|| cfg.image_ref()),
+    };
     let mut steps = Vec::new();
 
     // --- Kopia plików, zanim cokolwiek zostanie skasowane ---
@@ -170,7 +176,10 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     steps.push(Step {
         title: format!("Pobieranie systemu ({})", cfg.image_tag()),
         weight: 55,
-        actions: vec![run(&["podman", "pull", &image])],
+        actions: vec![match embedded {
+            Some(source) => run(&["skopeo", "copy", source, &format!("containers-storage:{image}")]),
+            None => run(&["podman", "pull", &image]),
+        }],
     });
 
     let mut install: Vec<String> = [
@@ -489,5 +498,14 @@ mod tests {
         assert!(!t.contains("mkfs.vfat"), "istniejące EFI zostaje (dual boot)");
         assert!(!t.contains("mkfs.ext4 -F /dev/sda7"));
         assert!(t.contains("{home_uuid}:/var/home:ext4"));
+    }
+
+    #[test]
+    fn embedded_image_is_copied_under_the_registry_name() {
+        let cfg = sample();
+        let opts = Options { source_image: Some("oci:/usr/share/crystalos/system:crystalde".into()) };
+        let all: String = build(&Catalog::builtin(), &cfg, &opts).unwrap().iter().flat_map(|s| &s.actions).map(describe).collect::<Vec<_>>().join("\n");
+        assert!(all.contains(&format!("skopeo copy oci:/usr/share/crystalos/system:crystalde containers-storage:{}", cfg.image_ref())));
+        assert!(!all.contains("podman pull"));
     }
 }

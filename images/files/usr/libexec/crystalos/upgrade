@@ -8,16 +8,16 @@ set -euo pipefail
 here=$(dirname "$(realpath "$0")")
 state=${CRYSTALOS_STATE:-/var/lib/crystalos}
 
-image=$(rpm-ostree status --json | python3 -I -c '
+read -r booted_at image < <(rpm-ostree status --json | python3 -I -c '
 import json, sys
 for d in json.load(sys.stdin)["deployments"]:
     if d.get("booted"):
         ref = d.get("container-image-reference", "")
         for mark in ("docker://", "ostree-unverified-registry:"):
             if mark in ref:
-                print(ref.split(mark, 1)[1])
+                print(d.get("timestamp", 0), ref.split(mark, 1)[1])
                 break
-')
+') || true
 if [[ -n $image ]]; then
     remote=$(skopeo inspect --format '{{.Digest}}' "docker://$image")
     if [[ -f $state/bad-digests ]] && grep -qxF "$remote" "$state/bad-digests"; then
@@ -25,6 +25,13 @@ if [[ -n $image ]]; then
         echo "Aktualizacja ruszy, gdy wyjdzie nowsza."
         echo "Pominięta wersja: $remote"
         exit 3
+    fi
+    # System z płyty bywa nowszy niż opublikowany; „aktualizacja” nie może go cofnąć.
+    created=$(skopeo inspect --format '{{.Created}}' "docker://$image")
+    created=$(date -u -d "${created:0:19}" +%s 2>/dev/null) || created=
+    if [[ -n $created ]] && ((created < booted_at)); then
+        echo "Zainstalowana wersja systemu jest nowsza niż opublikowana."
+        exit 0
     fi
 elif [[ ${1:-} == --background ]]; then
     exit 0

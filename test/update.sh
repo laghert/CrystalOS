@@ -16,9 +16,15 @@ layered='[]'
 [ ! -f "$CRYSTALOS_STATE/layered" ] || layered='["htop"]'
 ref=ostree-unverified-registry:ghcr.io/x/y:z
 [ ! -f "$CRYSTALOS_STATE/local" ] || ref=ostree-unverified-image:containers-storage:x
-echo "{\"deployments\":[{\"requested-packages\":$layered},{\"booted\":true,\"container-image-reference\":\"$ref\"}]}"
+echo "{\"deployments\":[{\"requested-packages\":$layered},{\"booted\":true,\"timestamp\":1800000000,\"container-image-reference\":\"$ref\"}]}"
 F
-printf '#!/bin/sh\necho sha256:nowa\n' >"$T/bin/skopeo"
+cat >"$T/bin/skopeo" <<'F'
+#!/bin/sh
+case "$*" in
+*Created*) if [ -f "$CRYSTALOS_STATE/older" ]; then echo "2020-01-01 00:00:00 +0000 UTC"; else echo "2030-01-01 00:00:00 +0000 UTC"; fi ;;
+*) echo sha256:nowa ;;
+esac
+F
 # shellcheck disable=SC2016 # $T rozwija się przy tworzeniu, "$@" w udawanym poleceniu
 printf '#!/bin/sh\necho "$@" >>"%s/bootc.log"\n' "$T" >"$T/bin/bootc"
 chmod +x "$T"/bin/*
@@ -65,4 +71,10 @@ touch "$T/local"
 [[ ! -f $T/bootc.log ]] || { echo "automat ruszył obraz lokalny"; exit 1; }
 "$Q" upgrade
 [[ $(cat "$T/bootc.log") == upgrade ]] || { echo "Quartz nie zaktualizował obrazu lokalnego"; exit 1; }
+# Opublikowany obraz starszy od zainstalowanego (system z płyty): niczego nie cofamy.
+rm "$T/bootc.log" "$T/local"
+touch "$T/older"
+"$S" >/dev/null
+"$Q" upgrade >/dev/null
+[[ ! -f $T/bootc.log ]] || { echo "cofnięto system do starszej wersji"; exit 1; }
 echo OK

@@ -57,6 +57,7 @@ fn real_main() -> Result<(), String> {
     let mut json = String::new();
     std::io::stdin().read_to_string(&mut json).map_err(|e| e.to_string())?;
     let cfg: InstallConfig = serde_json::from_str(&json).map_err(|e| format!("błędna konfiguracja: {e}"))?;
+    let source_image = source_image.or_else(|| embedded_image(Path::new(EMBEDDED), &cfg.image_tag()));
     let steps = plan::build(&Catalog::builtin(), &cfg, &plan::Options { source_image })?;
 
     if execute {
@@ -97,9 +98,23 @@ fn real_main() -> Result<(), String> {
     Ok(())
 }
 
+/// Katalog OCI z obrazami systemu na płycie, jeśli ISO je ze sobą niesie.
+const EMBEDDED: &str = "/usr/share/crystalos/system";
+
+/// Obraz z płyty dla tego wariantu; `None`: trzeba go pobrać z rejestru.
+fn embedded_image(dir: &Path, tag: &str) -> Option<String> {
+    let index: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("index.json")).ok()?).ok()?;
+    let found = index["manifests"]
+        .as_array()?
+        .iter()
+        .any(|m| m["annotations"]["org.opencontainers.image.ref.name"] == tag);
+    found.then(|| format!("oci:{}:{tag}", dir.display()))
+}
+
 /// Pobranie obrazu i `bootc install`: oba zapisują na dysk mniej więcej cały system.
 fn fills_disk(a: &Action) -> bool {
     matches!(a, Action::Run { argv, .. } if argv.first().is_some_and(|c| c == "podman") && argv.get(1).is_some_and(|c| c == "pull" || c == "run"))
+        || matches!(a, Action::Run { argv, .. } if argv.first().is_some_and(|c| c == "skopeo"))
 }
 
 /// Rozmiar rozpakowanego obrazu bez aplikacji, które pobierają się dopiero po instalacji.

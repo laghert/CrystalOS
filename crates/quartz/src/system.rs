@@ -210,13 +210,27 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Czy obraz w rejestrze powstał przed uruchomionym (system z płyty, jeszcze nieopublikowany).
+fn older_than(url: &str, booted_at: u64) -> bool {
+    output("skopeo", &["inspect", "--format", "{{.Created}}", url])
+        .and_then(|created| {
+            let seconds = created.get(..19)?.to_string();
+            output("date", &["-u", "-d", &seconds, "+%s"])?.parse::<u64>().ok()
+        })
+        .is_some_and(|created| created < booted_at)
+}
+
 /// Sprawdza bez uprawnień roota i bez pobierania. `None`: nie udało się (zwykle brak sieci).
 pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
     let system = match booted.and_then(|d| Some((d, d.remote_image()?))) {
         Some((d, image)) => {
             let url = format!("docker://{image}");
             let remote = output("skopeo", &["inspect", "--format", "{{.Digest}}", &url])?;
-            compare(&d.container_image_reference_digest, &remote, bad)
+            match compare(&d.container_image_reference_digest, &remote, bad) {
+                SystemUpdate::Current => SystemUpdate::Current,
+                _ if older_than(&url, d.timestamp) => SystemUpdate::Current,
+                other => other,
+            }
         }
         None => SystemUpdate::Current,
     };
