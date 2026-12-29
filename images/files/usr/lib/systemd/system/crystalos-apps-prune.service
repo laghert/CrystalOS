@@ -1,0 +1,11 @@
+[Unit]
+Description=CrystalOS: usunięcie nakładki starszej niż obraz
+After=systemd-sysext.service
+ConditionPathExists=/var/lib/extensions/crystalos-apps
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/apps-update --prune
+
+[Install]
+WantedBy=multi-user.target

@@ -40,10 +40,60 @@ window .c-mines button.boom { background: #e0485a; color: #ffffff; }
 .t-win9x .c-box, .t-xp .c-box { opacity: 1; margin-right: 12px; }
 .c-format { min-width: 40px; min-height: 40px; padding: 0 4px; border-radius: 10px; font-weight: 900; font-size: 12px; color: #ffffff; }
 .c-format.pink { background: #c93b77; } .c-format.orange { background: #c95f10; } .c-format.blue { background: #2f7fe0; }
-.c-format.purple { background: #8e44ad; font-size: 10px; } .c-format.teal { background: #129490; } .c-format.green { background: #258a4e; }
+.c-format.purple { background: #8e44ad; }
+.c-format.small { font-size: 10px; } .c-format.teal { background: #129490; } .c-format.green { background: #258a4e; }
 .c-chip { padding: 6px 10px; border-radius: 10px; }
 .c-preview { border-radius: 12px; }
 .c-badge-warn { font-weight: 800; font-size: 13px; padding: 7px 12px; border-radius: 10px; background: rgba(232, 137, 58, 0.22); }
 .c-tip-title { font-weight: 800; font-size: 18px; }
 .c-tips { margin-bottom: 8px; }
 .c-more > title { font-weight: 800; }
+.c-panel { padding: 14px 16px 16px 16px; }
+.c-legend { font-size: 13px; }
+.c-option-title { font-size: 19px; font-weight: 800; }
+.c-option-note { font-size: 14px; opacity: 0.75; }
+checkbutton.c-option { padding: 6px 4px; }
+checkbutton.c-option radio { min-width: 20px; min-height: 20px; }
+.c-extras { padding-top: 6px; }
+/* Gęściej i czytelniej. */
+.c-title { font-size: 17px; }
+.c-note { font-size: 13px; opacity: 0.85; }
+.c-point { font-size: 13px; opacity: 0.85; }
+.c-hint { margin: 4px 22px 4px 22px; padding: 10px 16px; border-radius: 14px; }
+.c-hint-text { font-size: 14px; font-weight: 700; }
+checkbutton.c-option { padding: 12px 18px; border-radius: 16px; }
+.c-choice .c-tile { min-width: 40px; min-height: 40px; border-radius: 11px; }
+.c-choice .c-tile image { -gtk-icon-size: 22px; }
+.c-card .c-tile { min-width: 22px; min-height: 22px; }
+.c-need { font-size: 13px; opacity: 0.6; }
+.c-need.ok { opacity: 1; font-weight: 800; color: #2f9e55; }
+.c-greeter { background: rgba(12, 14, 24, 0.72); color: #ffffff; border-radius: 40px; padding: 8px 22px 8px 8px; }
+.c-avatar { min-width: 44px; min-height: 44px; border-radius: 22px; font-size: 20px; font-weight: 800; background: linear-gradient(135deg, #4a9bff, #f257cf); color: #ffffff; }
+.c-greeter-name { font-size: 18px; font-weight: 800; color: #ffffff; }
+.c-greeter-note { font-size: 12px; color: rgba(255, 255, 255, 0.8); }
+.c-seg { padding: 4px 8px; font-size: 12px; font-weight: 800; color: #ffffff; min-height: 18px; }
+.c-seg.slate { background: #6b7590; }
+.c-seg.blue { background: #2f7de0; }
+.c-seg.green { background: #23894c; }
+.c-bar .c-seg:first-child { border-radius: 8px 0 0 8px; }
+.c-bar .c-seg:last-child { border-radius: 0 8px 8px 0; }
+button.c-thumb { padding: 0; min-height: 40px; border-radius: 8px; border: 2px solid transparent; opacity: 0.55; }
+button.c-thumb:hover { opacity: 0.85; }
+button.c-thumb:checked { opacity: 1; border-color: #3b8cff; }
+/* Więcej treści pod spodem: cień u dołu przewijanej listy. */
+window.crystal-installer scrolledwindow > undershoot.bottom { background: linear-gradient(to top, rgba(0, 0, 0, 0.30), transparent 26px); }
+.c-pill { min-height: 0; padding: 4px 12px; border-radius: 99px; font-size: 13px; }
+.c-change { min-height: 0; padding: 1px 10px; font-size: 12px; font-weight: 700; }
+.c-danger { font-weight: 800; padding: 9px 14px; border-radius: 10px; background: #a3142f; color: #ffffff; }
+.c-delta { font-weight: 800; font-size: 13px; padding: 3px 9px; border-radius: 99px; background: #1f7a45; color: #ffffff; }
+.c-jump.done:hover { opacity: 0.75; }
+.c-tail { margin-top: -1px; }
+.c-format.indigo { background: #5856d6; }
+.c-themes > button { min-width: 0; min-height: 0; }
+.c-change image { -gtk-icon-size: 12px; }
+.c-test { margin: 4px 8px 6px 8px; min-height: 30px; }
+.c-clock { font-size: 13px; font-weight: 800; padding: 4px 12px 8px 12px; }
+.c-spinner { min-width: 32px; min-height: 32px; margin: 18px; }
+/* Rozmiar w stopce pulsuje po zmianie. */
+@keyframes c-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.c-size.pulse, .c-delta { animation: c-pulse 600ms ease-out; }

@@ -1,5 +1,6 @@
 //! Quartz: jeden ekran mówi, czy wszystko gra. Reszta jest o krok dalej.
 
+mod restore;
 mod system;
 
 use adw::prelude::*;
@@ -13,6 +14,8 @@ use system::{Class, Status, SystemUpdate};
 const HELPER: &str = "/usr/libexec/crystalos/system-action";
 const HEALTH: &str = "/usr/lib/greenboot/check/required.d/50-crystalos.sh";
 const FAILURE: &str = "/var/lib/crystalos/last-failure";
+const FIRSTBOOT: &str = "crystal-firstboot";
+const SKEL: &str = "/etc/skel/.config/crystalde";
 const BLOCKED: &str = "/var/lib/crystalos/update-blocked";
 const BAD: &str = "/var/lib/crystalos/bad-digests";
 const AKSEL: &[u8] = include_bytes!("../data/aksel.png");
@@ -154,6 +157,19 @@ fn row(group: &adw::PreferencesGroup, icon: &str, title: &str, subtitle: &str) -
     row
 }
 
+/// Przycisk na końcu wiersza.
+fn button(row: &adw::ActionRow, label: &str, class: Option<&str>) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(label)
+        .valign(gtk::Align::Center)
+        .build();
+    if let Some(class) = class {
+        button.add_css_class(class);
+    }
+    row.add_suffix(&button);
+    button
+}
+
 /// Wiersz, który coś otwiera po kliknięciu.
 fn link(
     group: &adw::PreferencesGroup,
@@ -192,6 +208,7 @@ fn argv(a: &[&str]) -> Vec<String> {
 
 fn app_updates() -> Vec<Vec<String>> {
     vec![
+        helper("apps-update"),
         argv(&["flatpak", "update", "--noninteractive"]),
         argv(&["amethyst", "update"]),
     ]
@@ -463,6 +480,23 @@ fn home(win: &Rc<Win>) -> adw::NavigationPage {
             },
         );
     }
+    // Ekran pierwszego startu po „Nie przypominaj” nie pokazuje się sam; stąd można do niego wrócić.
+    let pending = std::process::Command::new(FIRSTBOOT)
+        .arg("--pending")
+        .status()
+        .is_ok_and(|s| s.success());
+    if pending {
+        link(
+            &group,
+            "folder-download-symbolic",
+            "Dokończ instalację",
+            "Nie wszystko z instalatora jest pobrane",
+            || {
+                // Odbiornik można porzucić: wątek i tak doczeka końca procesu.
+                drop(spawn(&argv(&[FIRSTBOOT]), None, &Cancel::default()));
+            },
+        );
+    }
     let w = win.clone();
     link(
         &group,
@@ -519,7 +553,7 @@ fn reset_desktop(win: &Rc<Win>) {
         "Przywróć",
         move || {
             let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
-            match system::reset_desktop(&glib::user_config_dir(), stamp) {
+            match system::reset_desktop(&glib::user_config_dir(), Path::new(SKEL), stamp) {
                 Ok(Some(backup)) => info(
                     &w,
                     "Przywrócono",
@@ -639,6 +673,14 @@ fn help_page(win: &Rc<Win>) -> adw::NavigationPage {
         "Pulpit wygląda dziwnie",
         "Przywróć domyślny, z kopią",
         move || reset_desktop(&w),
+    );
+    let w = win.clone();
+    link(
+        &group,
+        "document-revert-symbolic",
+        "Zniknął albo zepsuł się plik",
+        "Przywróć z codziennej kopii",
+        move || restore::open(&w),
     );
     let w = win.clone();
     link(

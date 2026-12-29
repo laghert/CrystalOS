@@ -1,0 +1,12 @@
+#!/bin/sh
+# Kompozytor ekranu logowania (SDDM). Bez tego zawsze miał układ US, więc np. z niemiecką
+# klawiaturą „y” i „z” były zamienione i hasło „nie pasowało”.
+# shellcheck disable=SC1090 # plik tworzy instalator albo localectl
+conf=${CRYSTALOS_VCONSOLE:-/etc/vconsole.conf}
+XKBLAYOUT='' XKBVARIANT='' XKBOPTIONS=''
+[ -r "$conf" ] && . "$conf"
+[ -z "$XKBLAYOUT" ] || export XKB_DEFAULT_LAYOUT="$XKBLAYOUT"
+[ -z "$XKBVARIANT" ] || export XKB_DEFAULT_VARIANT="$XKBVARIANT"
+[ -z "$XKBOPTIONS" ] || export XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+exec llwm -c /usr/share/crystalos/greeter.ini "$@"

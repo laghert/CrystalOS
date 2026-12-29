@@ -26,7 +26,7 @@ if [[ $desktop == crystalde ]]; then
     printf '[General]\nDisplayServer=wayland\n[Theme]\nCurrent=crystalos\n' >/etc/sddm.conf.d/00-crystalos.conf
     # Bez wtyczki layer-shell: nie ma jej w obrazie, a z nią ustawioną powitanie się nie uruchamia.
     # Powitanie SDDM w Wayland potrzebuje kompozytora; llwm już mamy.
-    printf '[Wayland]\nCompositorCommand=env WLR_RENDERER_ALLOW_SOFTWARE=1 llwm -c /usr/share/crystalos/greeter.ini\n' >>/etc/sddm.conf.d/00-crystalos.conf
+    printf '[Wayland]\nCompositorCommand=/usr/libexec/crystalos/greeter\n' >>/etc/sddm.conf.d/00-crystalos.conf
 else
     rm -rf /usr/share/crystalos/greeter.ini
 fi
@@ -35,6 +35,7 @@ systemctl enable crystalos-home-snapshot.timer
 # Aktualizacje pobiera tylko nasza usługa (omija wersje, które nie wystartowały). Timer bootc
 # potrafi sam restartować komputer.
 systemctl enable crystalos-update.timer
+systemctl enable systemd-sysext.service crystalos-apps-prune.service
 systemctl enable crystalos-flatpaks.service
 systemctl --global enable crystalos-update-notify.timer
 systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer
@@ -78,5 +79,10 @@ for f in /usr/bin/{lfiles,lvideos,lterm,lstore,amethyst,llwm,crystal-*} /usr/lib
     fi
 done
 ((missing == 0))
+# RPM Fusion (m.in. Steam i kodeki) dla pakietów doinstalowywanych na komputerze. Dopiero na końcu,
+# żeby nie zmieniać tego, z czego składa się sam obraz.
+dnf -y install \
+    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
 dnf clean all
 rm -rf /var/cache/* /var/log/* /var/lib/dnf

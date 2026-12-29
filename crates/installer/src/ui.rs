@@ -1,13 +1,14 @@
 //! Okno instalatora: stan, przechodzenie między ekranami i to, co mówi Aksel.
 
+use crate::i18n::{self, message, size, tr, trf};
 use crate::theme::Theme;
-use crate::widgets::{label, row};
+use crate::widgets::{column, label, row};
 use crate::zywy::{Mood, Zywy};
 use crate::{pages, system, theme};
 use adw::prelude::*;
 use crystalos_core::catalog::Catalog;
 use crystalos_core::config::{Disk, InstallConfig, User};
-use crystalos_core::size::{estimate, human};
+use crystalos_core::size::estimate;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -34,7 +35,16 @@ pub struct Ui {
     pub bubble: gtk::Label,
     pub back: gtk::Button,
     pub next: gtk::Button,
-    pub themes: gtk::Button,
+    pub themes: gtk::MenuButton,
+    /// Ogonek dymka Aksela.
+    pub tail: gtk::DrawingArea,
+    /// Chwilowa zmiana rozmiaru po zaznaczeniu czegoś i ostatnio pokazane wartości.
+    pub delta: gtk::Label,
+    sizes: Cell<(u64, u64)>,
+    counting: RefCell<Option<adw::TimedAnimation>>,
+    /// Model wybranego dysku, do ostrzeżeń przed skasowaniem.
+    pub disk_name: RefCell<String>,
+    pub danger: gtk::Label,
     pub games: gtk::Button,
     pub page: Cell<usize>,
     /// Postęp instalacji: w treści i w bocznym panelu motywu XP.
@@ -55,6 +65,12 @@ pub struct Ui {
     pub confirm: gtk::CheckButton,
     pub summary: gtk::Box,
     pub disk_size_mb: Cell<u64>,
+    /// Dwa kroki strony dysku: „jak” i „gdzie”.
+    pub disk_steps: gtk::Stack,
+    pub disk_art: gtk::DrawingArea,
+    /// Krótka rada pod treścią ekranu i jej ramka (znika w czasie instalacji).
+    pub hint: gtk::Label,
+    pub hint_box: gtk::Box,
     /// Ile razy z rzędu kliknięto Aksela (ukryte gry).
     pokes: Cell<u32>,
 }
@@ -72,6 +88,19 @@ pub const PAGES: [(&str, &str, &str, &str, &str); 9] = [
     ("Instalacja", "Możesz zostawić komputer. Nie wyłączaj go.", "Instalacja", "folder-download-symbolic", "blue"),
 ];
 
+/// Rada dla początkującego pod każdym ekranem.
+const HINTS: [&str; 9] = [
+    "W instalatorze Alt+Shift przełącza klawiaturę: PL → US → DE → UA. Sprawdź ją w polu testowym.",
+    "Kabel sieciowy jest najpewniejszy. Do pobrania jest kilka gigabajtów.",
+    "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
+    "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
+    "Jeśli nie wiesz, czego potrzebujesz, zostaw jak jest. Resztę dołożysz później.",
+    "Zanim wyczyścisz dysk, skopiuj ważne pliki w bezpieczne miejsce.",
+    "Nic nie musisz zaznaczać. Każdy program doinstalujesz później w sklepie LStore.",
+    "Po kliknięciu „Zainstaluj” nie da się cofnąć zmian na dysku.",
+    "Laptop podłącz do zasilania i nie zamykaj pokrywy.",
+];
+
 /// Co Aksel robi i mówi na kolejnych stronach.
 const MOODS: [(Mood, &str); 9] = [
     (Mood::Wave, "Cześć! Jestem Aksel.\nPomogę Ci się rozgościć."),
@@ -87,12 +116,133 @@ const MOODS: [(Mood, &str); 9] = [
 
 pub fn say(ui: &Ui, mood: Mood, text: &str) {
     ui.zywy.set_mood(mood);
-    ui.bubble.set_label(text);
+    ui.bubble.set_label(&wrapped(text, 22));
 }
 
-pub fn refresh_size(ui: &Ui) {
+/// Łamie zdanie na krótkie wiersze: sam `Label` przy grubej czcionce potrafi rozepchnąć pasek.
+fn wrapped(text: &str, width: usize) -> String {
+    let mut out = String::new();
+    for paragraph in text.split('\n') {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        let mut line = 0;
+        for word in paragraph.split_whitespace() {
+            let length = word.chars().count();
+            if line > 0 && line + 1 + length > width {
+                out.push('\n');
+                line = 0;
+            } else if line > 0 {
+                out.push(' ');
+                line += 1;
+            }
+            out.push_str(word);
+            line += length;
+        }
+    }
+    out
+}
+
+fn size_text(download: u64, disk: u64) -> String {
+    trf("Pobranie ~{down}  •  Na dysku ~{disk}", &[("down", &size(download)), ("disk", &size(disk))])
+}
+
+/// Przelicza rozmiary w stopce; zmianę pokazuje jako płynne liczenie i krótkie „+120 MB”.
+pub fn refresh_size(ui: &Rc<Ui>) {
     let s = estimate(&ui.catalog, &ui.cfg.borrow());
-    ui.size.set_label(&format!("Pobranie ~{}  •  Na dysku ~{}", human(s.download), human(s.disk)));
+    let (download, disk) = ui.sizes.replace((s.download, s.disk));
+    if download == 0 || (download, disk) == (s.download, s.disk) {
+        ui.size.set_label(&size_text(s.download, s.disk));
+        return;
+    }
+    let change = s.download as i64 - download as i64;
+    if change != 0 {
+        ui.delta.set_label(&format!("{}{}", if change > 0 { "+" } else { "−" }, size(change.unsigned_abs())));
+        ui.delta.set_visible(true);
+        // Zdjęcie i ponowne dodanie klasy uruchamia animację od początku.
+        ui.size.remove_css_class("pulse");
+        let size = ui.size.clone();
+        gtk::glib::idle_add_local_once(move || size.add_css_class("pulse"));
+        let u = ui.clone();
+        let shown = ui.delta.label();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1800), move || {
+            // Nowsza zmiana ma swój własny czas.
+            if u.delta.label() == shown {
+                u.delta.set_visible(false);
+            }
+        });
+    }
+    let label = ui.size.clone();
+    let mix = move |a: u64, b: u64, t: f64| (a as f64 + (b as f64 - a as f64) * t).round() as u64;
+    let target = adw::CallbackAnimationTarget::new(move |t| label.set_label(&size_text(mix(download, s.download, t), mix(disk, s.disk, t))));
+    let animation = adw::TimedAnimation::new(&ui.size, 0.0, 1.0, 350, target);
+    animation.play();
+    ui.counting.replace(Some(animation));
+}
+
+/// Kliknięcie w ukończony etap wraca prosto do niego.
+pub fn jump_on_click(ui: &Rc<Ui>, row: &gtk::Box, page: usize) {
+    // Ten sam wiersz trafia do kolejnych motywów, a gest wystarczy jeden.
+    if row.has_css_class("c-jump") {
+        return;
+    }
+    row.add_css_class("c-jump");
+    let click = gtk::GestureClick::new();
+    let u = ui.clone();
+    click.connect_released(move |_, _, _, _| {
+        if page < u.page.get() && u.page.get() < 8 {
+            show(&u, page);
+        }
+    });
+    row.add_controller(click);
+}
+
+/// Lista wszystkich motywów pod przyciskiem z paletą.
+fn themes_menu(ui: &Rc<Ui>) {
+    let list = column(4);
+    let popover = gtk::Popover::builder().child(&list).build();
+    let mut first: Option<gtk::CheckButton> = None;
+    for (theme, _, name) in Theme::ALL {
+        let button = gtk::CheckButton::builder().label(tr(name)).active(theme == ui.theme.get()).build();
+        button.set_group(first.as_ref());
+        first.get_or_insert_with(|| button.clone());
+        let (u, popover) = (ui.clone(), popover.clone());
+        button.connect_toggled(move |b| {
+            if b.is_active() {
+                popover.popdown();
+                theme::apply(&u, theme);
+                say(&u, Mood::Happy, tr("Nowe wdzianko! Jak wyglądam?"));
+            }
+        });
+        list.append(&button);
+    }
+    ui.themes.set_popover(Some(&popover));
+    ui.themes.update_property(&[gtk::accessible::Property::Label(tr("Motyw"))]);
+}
+
+fn tail() -> gtk::DrawingArea {
+    let tail = gtk::DrawingArea::builder().content_width(24).content_height(11).halign(gtk::Align::Center).css_classes(["c-tail"]).build();
+    tail.set_accessible_role(gtk::AccessibleRole::Presentation);
+    tail
+}
+
+/// Trójkącik pod dymkiem, w kolorach dymka danego motywu.
+fn draw_tail(cr: &gtk::cairo::Context, theme: Theme, w: f64, h: f64) {
+    let (fill, line, width) = match theme {
+        Theme::Crystal => ((1.0, 1.0, 1.0, 0.10), (1.0, 1.0, 1.0, 0.10), 1.0),
+        Theme::Aqua => ((1.0, 1.0, 1.0, 1.0), (0.165, 0.06, 0.36, 1.0), 4.0),
+        Theme::Xp => ((1.0, 1.0, 0.882, 1.0), (0.0, 0.0, 0.0, 1.0), 1.0),
+        // W oryginale z 1998 Aksel mówi samym tekstem.
+        Theme::Win9x => return,
+    };
+    cr.move_to(3.0, 0.0);
+    cr.line_to(w / 2.0, h - width);
+    cr.line_to(w - 3.0, 0.0);
+    cr.set_source_rgba(fill.0, fill.1, fill.2, fill.3);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(line.0, line.1, line.2, line.3);
+    cr.set_line_width(width);
+    let _ = cr.stroke();
 }
 
 pub fn set_error(ui: &Ui, text: &str) {
@@ -104,7 +254,7 @@ fn step_row(i: usize) -> gtk::Box {
     let (_, _, name, icon, colour) = PAGES[i];
     let b = gtk::Box::builder().spacing(11).css_classes(["c-step"]).build();
     b.append(&crate::widgets::tile(icon, colour));
-    let text = label(name, "c-step-name");
+    let text = label(tr(name), "c-step-name");
     text.set_hexpand(true);
     text.set_wrap(false);
     b.append(&text);
@@ -136,8 +286,44 @@ pub fn build(app: &adw::Application, live: bool) {
         cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
         cfg.disk = Disk::Auto { device: "/dev/vda".into(), passphrase: None, swap_gb: 4 };
     }
+    if let Some(locale) = env("CRYSTALOS_JEZYK").and_then(|j| pages::LOCALES.iter().find(|l| l.1.starts_with(&j)).filter(|_| !j.is_empty())) {
+        cfg.locale = locale.1.into();
+    }
+    i18n::set(&cfg.locale);
+    let win = adw::ApplicationWindow::builder().application(app).default_width(1280).default_height(800).width_request(360).height_request(300).build();
+    let ui = assemble(win.clone(), live, cfg, start_theme);
+    let start = demo.unwrap_or(0).min(PAGES.len() - 1);
+    show(&ui, start);
+    if env("CRYSTALOS_SUB").is_some() {
+        disk_step(&ui, true);
+    }
+    win.fullscreen();
+    win.present();
+    if start == 8 {
+        pages::install(&ui);
+    }
+    if env("CRYSTALOS_GRY").is_some() {
+        crate::gry::open(&ui);
+    }
+}
+
+/// Zmiana języka: całe wnętrze okna budowane od nowa, ustawienia zostają.
+pub fn retranslate(ui: &Ui, reply: &'static str) {
+    i18n::set(&ui.cfg.borrow().locale);
+    let (win, live, cfg, theme) = (ui.win.clone(), ui.live, ui.cfg.borrow().clone(), ui.theme.get());
+    // Poza obsługą kliknięcia, które należy do usuwanego kafla.
+    gtk::glib::idle_add_local_once(move || {
+        let ui = assemble(win, live, cfg, theme);
+        show(&ui, 0);
+        say(&ui, Mood::Happy, reply);
+    });
+}
+
+fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_theme: Theme) -> Rc<Ui> {
+    let catalog = Catalog::builtin();
     let stage = gtk::Overlay::new();
-    let win = adw::ApplicationWindow::builder().application(app).title("Instalator CrystalOS").content(&stage).default_width(1280).default_height(800).width_request(360).height_request(300).build();
+    win.set_title(Some(tr("Instalator CrystalOS")));
+    win.set_content(Some(&stage));
     let ui = Rc::new(Ui {
         live,
         catalog,
@@ -153,40 +339,57 @@ pub fn build(app: &adw::Application, live: bool) {
         title: label("", "c-page-title"),
         subtitle: label("", "c-subtitle"),
         steps: (0..PAGES.len()).map(step_row).collect(),
-        dots: PAGES.iter().map(|p| gtk::Box::builder().css_classes(["c-dot"]).valign(gtk::Align::Center).tooltip_text(p.2).build()).collect(),
+        dots: PAGES.iter().map(|p| gtk::Box::builder().css_classes(["c-dot"]).valign(gtk::Align::Center).tooltip_text(tr(p.2)).build()).collect(),
         zywy: Zywy::new(),
         bubble: gtk::Label::builder().wrap(true).max_width_chars(28).justify(gtk::Justification::Center).css_classes(["c-bubble"]).build(),
-        back: gtk::Button::builder().label("Wstecz").css_classes(["c-button"]).build(),
-        next: gtk::Button::builder().label("Dalej").css_classes(["c-button", "go"]).build(),
-        themes: gtk::Button::builder().css_classes(["c-button"]).valign(gtk::Align::Center).tooltip_text("Następny motyw").build(),
-        games: gtk::Button::builder().label("Zagraj, żeby umilić czekanie").css_classes(["c-button"]).halign(gtk::Align::Start).build(),
+        back: gtk::Button::builder().label(tr("Wstecz")).css_classes(["c-button"]).build(),
+        next: gtk::Button::builder().label(tr("Dalej")).css_classes(["c-button", "go"]).build(),
+        themes: gtk::MenuButton::builder().icon_name("color-select-symbolic").css_classes(["c-drop", "c-themes"]).valign(gtk::Align::Center).direction(gtk::ArrowType::Up).build(),
+        tail: tail(),
+        delta: gtk::Label::builder().css_classes(["c-delta"]).valign(gtk::Align::Center).visible(false).build(),
+        sizes: Cell::default(),
+        counting: RefCell::default(),
+        disk_name: RefCell::default(),
+        danger: label("", "c-danger"),
+        games: gtk::Button::builder().label(tr("Zagraj, żeby umilić czekanie")).css_classes(["c-button"]).halign(gtk::Align::Start).build(),
         page: Cell::new(0),
         step_label: label("", "c-title"),
         bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).show_text(true).build(),
-        side_step: label("", "c-side-step"),
-        side_bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).build(),
-        eta: label("zależy od łącza", "c-eta"),
+        side_step: gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["c-side-step"]).build(),
+        side_bar: gtk::ProgressBar::builder().css_classes(["c-progress"]).visible(false).build(),
+        eta: label(tr("zależy od łącza"), "c-eta"),
         tip_title: label("", "c-tip-title"),
         tip_body: label("", "c-tip-body"),
         phases: RefCell::default(),
         position: Cell::new(0.0),
         frame: RefCell::default(),
-        password2: crate::widgets::entry("", "Wpisz jeszcze raz"),
+        password2: crate::widgets::entry("", tr("Wpisz jeszcze raz")),
         advanced: Cell::new(false),
-        confirm: gtk::CheckButton::builder().label("Rozumiem, że dane na wybranych partycjach zostaną skasowane").css_classes(["c-confirm"]).build(),
+        confirm: gtk::CheckButton::builder().label(tr("Rozumiem, że dane na wybranych partycjach zostaną skasowane")).css_classes(["c-confirm"]).build(),
         summary: crate::widgets::column(10),
         disk_size_mb: Cell::new(0),
+        disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
+        disk_art: gtk::DrawingArea::new(),
+        hint: label("", "c-hint-text"),
+        hint_box: gtk::Box::builder().spacing(12).css_classes(["c-hint"]).build(),
         pokes: Cell::new(0),
     });
 
+    let bulb = gtk::Image::from_icon_name("dialog-information-symbolic");
+    bulb.set_pixel_size(24);
+    bulb.set_valign(gtk::Align::Center);
+    ui.hint.set_hexpand(true);
+    ui.hint_box.append(&bulb);
+    ui.hint_box.append(&ui.hint);
     for (i, page) in pages::all(&ui).into_iter().enumerate() {
         ui.stack.add_named(&page, Some(&i.to_string()));
     }
+    themes_menu(&ui);
     let u = ui.clone();
-    ui.themes.connect_clicked(move |_| {
-        theme::apply(&u, u.theme.get().next());
-        say(&u, Mood::Happy, "Nowe wdzianko! Jak wyglądam?");
-    });
+    ui.tail.set_draw_func(move |_, cr, w, h| draw_tail(cr, u.theme.get(), f64::from(w), f64::from(h)));
+    for (i, step) in ui.steps.iter().enumerate() {
+        jump_on_click(&ui, step, i);
+    }
 
     let click = gtk::GestureClick::new();
     let u = ui.clone();
@@ -196,7 +399,7 @@ pub fn build(app: &adw::Application, live: bool) {
             u.pokes.set(0);
             crate::gry::open(&u);
         } else {
-            say(&u, Mood::Happy, "Hihi! To łaskocze!");
+            say(&u, Mood::Happy, tr("Hihi! To łaskocze!"));
         }
     });
     ui.zywy.add_controller(click);
@@ -222,10 +425,16 @@ pub fn build(app: &adw::Application, live: bool) {
             })),
         ));
     }
-    win.add_controller(keys);
+    stage.add_controller(keys);
 
     let u = ui.clone();
-    ui.back.connect_clicked(move |_| show(&u, u.page.get().saturating_sub(1)));
+    ui.back.connect_clicked(move |_| {
+        if u.page.get() == 5 && u.disk_steps.visible_child_name().as_deref() == Some("where") {
+            disk_step(&u, false);
+        } else {
+            show(&u, u.page.get().saturating_sub(1));
+        }
+    });
     let u = ui.clone();
     ui.next.connect_clicked(move |_| advance(&u));
 
@@ -234,27 +443,18 @@ pub fn build(app: &adw::Application, live: bool) {
     let motion = gtk::EventControllerMotion::new();
     let u = ui.clone();
     motion.connect_motion(move |_, _, _| u.zywy.wake());
-    win.add_controller(motion);
+    stage.add_controller(motion);
     refresh_size(&ui);
-    let start = demo.unwrap_or(0).min(PAGES.len() - 1);
-    show(&ui, start);
-    win.fullscreen();
-    win.present();
-    if start == 8 {
-        pages::install(&ui);
-    }
-    if env("CRYSTALOS_GRY").is_some() {
-        crate::gry::open(&ui);
-    }
+    ui
 }
 
 pub fn show(ui: &Rc<Ui>, page: usize) {
-    ui.page.set(page);
+    let before = ui.page.replace(page);
     set_error(ui, "");
     ui.stack.set_visible_child_name(&page.to_string());
     let (title, subtitle, ..) = PAGES[page];
-    ui.title.set_label(title);
-    ui.subtitle.set_label(subtitle);
+    ui.title.set_label(tr(title));
+    ui.subtitle.set_label(tr(subtitle));
     for (i, (step, dot)) in ui.steps.iter().zip(&ui.dots).enumerate() {
         for w in [step, dot] {
             for class in ["done", "current", "later"] {
@@ -270,8 +470,17 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     ui.position.set(page as f64);
     mark_phases(ui);
     relabel(ui);
+    ui.hint.set_label(tr(HINTS[page]));
+    // Na gęstych ekranach rada zabierałaby miejsce treści.
+    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("where");
+    ui.hint_box.set_visible(page == 0 || (page == 5 && !place));
+    refresh_next(ui);
     let (mood, text) = MOODS[page];
-    say(ui, mood, text);
+    say(ui, mood, tr(text));
+    if page == 5 {
+        // Z dalszych stron wraca się od razu do wyboru dysku.
+        disk_step(ui, before > 5);
+    }
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
     ui.size.set_visible(page < 8);
@@ -289,16 +498,27 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     }
 }
 
+/// Na stronie pulpitu bez gotowego obrazu nie da się iść dalej i od razu widać dlaczego.
+pub fn refresh_next(ui: &Ui) {
+    let blocked = ui.page.get() == 3 && !crate::desktop::PUBLISHED.contains(&ui.cfg.borrow().desktop.as_str());
+    ui.next.set_sensitive(!blocked);
+    if ui.page.get() == 3 {
+        set_error(ui, if blocked { tr(NOT_PUBLISHED) } else { "" });
+    }
+}
+
+const NOT_PUBLISHED: &str = "Obraz tego pulpitu nie jest jeszcze publikowany. Wybierz CrystalDE, żeby przejść dalej.";
+
 /// Podpisy przycisków i ramka zależą od motywu i strony.
 pub fn relabel(ui: &Ui) {
     let page = ui.page.get();
     let retro = matches!(ui.theme.get(), Theme::Win9x | Theme::Xp);
-    ui.back.set_label(if retro { "< Wstecz" } else { "Wstecz" });
+    ui.back.set_label(if retro { tr("< Wstecz") } else { tr("Wstecz") });
     ui.next.set_label(match (page == 7, retro) {
-        (true, false) => "Zainstaluj",
-        (true, true) => "Zainstaluj >",
-        (false, false) => "Dalej",
-        (false, true) => "Dalej >",
+        (true, false) => tr("Zainstaluj"),
+        (true, true) => tr("Zainstaluj >"),
+        (false, false) => tr("Dalej"),
+        (false, true) => tr("Dalej >"),
     });
     if let Some((dialog, titlebar)) = ui.frame.borrow().as_ref() {
         titlebar.set_visible(page != 8);
@@ -325,38 +545,73 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
     use crystalos_core::config as c;
     let cfg = ui.cfg.borrow();
     match page {
-        1 if ui.live && !system::online() => Err("Brak internetu. Połącz się z siecią, aby pobrać system.".into()),
         2 => {
+            c::validate_full_name(&cfg.user.full_name)?;
             c::validate_username(&cfg.user.name)?;
             c::validate_password(&cfg.user.password)?;
             if ui.password2.text() != cfg.user.password.as_str() {
-                return Err("Hasła nie są takie same.".into());
+                return Err(tr("Hasła nie są takie same.").into());
             }
             c::validate_hostname(&cfg.hostname)
         }
-        3 if !crate::desktop::PUBLISHED.contains(&cfg.desktop.as_str()) => Err("Obraz tego pulpitu nie jest jeszcze publikowany. Wybierz CrystalDE, żeby przejść dalej.".into()),
+        3 if !crate::desktop::PUBLISHED.contains(&cfg.desktop.as_str()) => Err(tr(NOT_PUBLISHED).into()),
         5 => {
             cfg.validate(&ui.catalog).map_err(|e| {
-                if e.starts_with("Niepoprawne urządzenie") { "Wybierz dysk lub wszystkie wymagane partycje.".into() } else { e }
+                if e.starts_with("Niepoprawne urządzenie") { tr("Wybierz dysk lub wszystkie wymagane partycje.").into() } else { e }
             })?;
             let need = estimate(&ui.catalog, &cfg).required_disk_mb(cfg.disk.swap_gb());
             let have = ui.disk_size_mb.get();
             if have < need {
-                return Err(format!("Za mało miejsca: potrzeba około {}, wybrane ma {}.", human(need), human(have)));
+                return Err(trf("Za mało miejsca: potrzeba około {need}, wybrane ma {have}.", &[("need", &size(need)), ("have", &size(have))]));
             }
             Ok(())
         }
-        7 if !ui.confirm.is_active() => Err("Zaznacz potwierdzenie pod podsumowaniem.".into()),
+        7 if !ui.confirm.is_active() => Err(tr("Zaznacz potwierdzenie pod podsumowaniem.").into()),
         7 => cfg.validate(&ui.catalog),
         _ => Ok(()),
     }
 }
 
+/// Przełącza stronę dysku między pytaniem „jak” a wyborem „gdzie”.
+pub fn disk_step(ui: &Ui, place: bool) {
+    ui.disk_steps.set_visible_child_name(if place { "where" } else { "how" });
+    set_error(ui, "");
+    ui.hint_box.set_visible(!place);
+    ui.subtitle.set_label(match (place, ui.advanced.get()) {
+        (false, _) => tr("Jak chcesz zainstalować CrystalOS?"),
+        (true, false) => tr("Na którym dysku zainstalować?"),
+        (true, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
+    });
+}
+
 fn advance(ui: &Rc<Ui>) {
     let page = ui.page.get();
+    if page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("how") {
+        disk_step(ui, true);
+        return;
+    }
+    if page == 1 && ui.live {
+        ui.next.set_sensitive(false);
+        let u = ui.clone();
+        gtk::glib::spawn_future_local(async move {
+            let online = gtk::gio::spawn_blocking(system::online).await.unwrap_or(false);
+            u.next.set_sensitive(true);
+            // W międzyczasie można było się cofnąć albo nacisnąć „Dalej” drugi raz.
+            if u.page.get() != 1 {
+                return;
+            }
+            if online {
+                show(&u, 2);
+            } else {
+                set_error(&u, tr("Brak internetu. Połącz się z siecią, aby pobrać system."));
+                say(&u, Mood::Error, tr("Ojej, coś tu nie gra."));
+            }
+        });
+        return;
+    }
     if let Err(e) = check_page(ui, page) {
-        set_error(ui, &e);
-        say(ui, Mood::Error, "Ojej, coś tu nie gra.");
+        set_error(ui, &message(&e));
+        say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
         return;
     }
     show(ui, page + 1);
@@ -372,7 +627,17 @@ pub fn nav(ui: &Ui) -> gtk::Box {
     bar.append(&ui.themes);
     bar.append(&ui.back);
     bar.append(&gtk::Box::builder().hexpand(true).build());
+    bar.append(&ui.delta);
     bar.append(&ui.size);
     bar.append(&ui.next);
     bar
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bubble_lines_stay_short() {
+        assert_eq!(super::wrapped("Przeczytaj uważnie, zanim zainstalujesz.", 22), "Przeczytaj uważnie,\nzanim zainstalujesz.");
+        assert_eq!(super::wrapped("Cześć!\nPomogę.", 22), "Cześć!\nPomogę.");
+    }
 }

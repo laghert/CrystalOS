@@ -66,7 +66,11 @@ Niesprawdzone: warianty `gnome`, `kde`, `xfce`, `-nvidia`; LUKS; partycjonowanie
   `/usr/libexec/crystalos/session-env`.
 - Partycja systemowa musi być Btrfs; ext4/xfs tylko dla katalogu domowego.
 - Aplikacje i kontenery pobierają się po pierwszym logowaniu, nie w instalatorze.
-- W instalatorze układ klawiatury przełącza się Alt+Shift (pl, us, de, ua).
+- W instalatorze układ klawiatury przełącza się Alt+Shift (pl, us, de, ua). Zaczyna od „pl”,
+  więc z klawiaturą niemiecką trzeba go przełączyć przed wpisaniem hasła.
+- Nowe konta mają zsh (konfiguracja w `/usr/share/crystalos/zshrc`, własne zmiany w `~/.zshrc`).
+  Konto założone wcześniej przełączy `sudo usermod -s /usr/bin/zsh NAZWA` i skopiowanie
+  `/etc/skel/.zshrc` do katalogu domowego.
 - Rozmiary w instalatorze to szacunki.
 - Kontenery Distrobox nie są piaskownicą: program ma dostęp do katalogu domowego.
 - Warianty `-nvidia` nie były testowane na karcie NVIDIA.

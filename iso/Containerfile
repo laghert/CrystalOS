@@ -39,5 +39,5 @@ RUN kver=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
 COPY images/files/usr/lib/udev/rules.d/81-crystalos-broadcom.rules /usr/lib/udev/rules.d/
 COPY images/files/usr/lib/modprobe.d/crystalos-wl.conf /usr/lib/modprobe.d/
 COPY images/files/usr/libexec/crystalos/broadcom-wl /usr/libexec/crystalos/
-COPY iso/build.sh iso/packages images/files/usr/share/crystalos/boot.png /ctx/
+COPY iso/build.sh iso/packages images/files/usr/share/plymouth/themes/spinner/watermark.png /ctx/
 RUN TEST=${TEST} bash /ctx/build.sh && rm -rf /ctx

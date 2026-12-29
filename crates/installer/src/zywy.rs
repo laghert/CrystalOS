@@ -2,6 +2,7 @@
 //! a wszystko chodzi w rytmie odświeżania monitora i jest ostre w każdym rozmiarze.
 //! Trzy sposoby rysowania dzielą jedną pozę i te same rekwizyty: gładki, pikselowy i 3D.
 
+use crate::i18n::tr;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
@@ -479,7 +480,7 @@ fn card(widget: &Zywy, s: &gtk::Snapshot, f: &Frame) {
     }
     stroke(s, &svg("M-76 16Q-68 24 -60 16"), 3.0, INK);
     let name = imp.name.borrow();
-    let shown = if name.is_empty() { "Twoje imię" } else { &name };
+    let shown = if name.is_empty() { tr("Twoje imię") } else { &name };
     text(widget, s, shown, -34.0, -20.0, 24.0, pango::Weight::Heavy, 132.0, if name.is_empty() { "#b9b3d6" } else { INK });
     let login = imp.login.borrow();
     if !login.is_empty() {
