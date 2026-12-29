@@ -16,7 +16,7 @@ Spisane 29.12.2026 na podstawie uwag właściciela projektu.
 
 ## Proponowana kolejność
 
-1. Usunąć `dodatki/po-instalacji.sh`; to, co z niego potrzebne, przenieść do obrazu.
+1. Zrobione na gałęzi: nazwy i hasła z Windowsa są częścią systemu, skrypt po instalacji usunięty.
 2. Zebrać poprawki w `main`, żeby CI zbudowało i opublikowało obraz.
 3. Przejść jedną pełną instalację z wydaniowego ISO i obejrzeć system.
 4. Przeglądarka i podstawowe programy gotowe po pierwszym uruchomieniu.

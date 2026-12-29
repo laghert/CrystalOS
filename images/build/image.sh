@@ -45,6 +45,8 @@ systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.se
 if [[ $desktop == crystalde ]]; then
     sed -i 's|^Exec=.*|Exec=/usr/libexec/crystalos/session|' /usr/share/wayland-sessions/crystalde.desktop
     grep -qx 'Exec=/usr/libexec/crystalos/session' /usr/share/wayland-sessions/crystalde.desktop
+    # Zwykłe nazwy („Sklep”, „Pliki”) i hasła z Windowsa w wyszukiwarce.
+    /usr/libexec/crystalos/desktop-names /usr/share/applications
 fi
 # Znacznik udanego startu stawia greenboot; fedorowy robi to po swojemu i kończy się błędem.
 systemctl --global mask grub-boot-success.timer grub-boot-success.service
