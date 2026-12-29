@@ -114,8 +114,17 @@ const MOODS: [(Mood, &str); 9] = [
     (Mood::Fetch, "Pobieram pliki z serwera."),
 ];
 
+/// Dymek Aksela. Na zwykłych ekranach milczy, żeby nie powtarzać tego, co już mówi nagłówek.
+fn show_bubble(ui: &Ui, on: bool) {
+    let opacity = if on { 1.0 } else { 0.0 };
+    ui.bubble.set_opacity(opacity);
+    ui.tail.set_opacity(opacity);
+}
+
 pub fn say(ui: &Ui, mood: Mood, text: &str) {
     ui.zywy.set_mood(mood);
+    // Odezwanie się w trakcie (błąd, odpowiedź na kliknięcie) zawsze widać.
+    show_bubble(ui, true);
     ui.bubble.set_label(&wrapped(text, 22));
 }
 
@@ -477,6 +486,8 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     refresh_next(ui);
     let (mood, text) = MOODS[page];
     say(ui, mood, tr(text));
+    // Powitanie i sama instalacja; reszta ekranów bez komentarza.
+    show_bubble(ui, page == 0 || page >= 8);
     if page == 5 {
         // Z dalszych stron wraca się od razu do wyboru dysku.
         disk_step(ui, before > 5);

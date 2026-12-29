@@ -29,7 +29,8 @@ pub fn page(ui: &Rc<Ui>) -> gtk::Box {
     list.set_hexpand(false);
     let previews = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(220).build();
     let mut first: Option<gtk::ToggleButton> = None;
-    for d in &ui.catalog.desktop {
+    // Nieopublikowanych pulpitów nie pokazujemy: „Wkrótce” to tylko szum w instalatorze.
+    for d in ui.catalog.desktop.iter().filter(|d| PUBLISHED.contains(&d.id.as_str())) {
         let (colour, points) = info(&d.id);
         let ready = PUBLISHED.contains(&d.id.as_str());
         let view = column(8);

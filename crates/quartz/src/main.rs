@@ -755,12 +755,9 @@ fn advanced_page(win: &Rc<Win>) -> adw::NavigationPage {
     {
         let status = win.status.borrow();
         if let Some(d) = status.booted() {
-            row(
-                &system_group,
-                "",
-                "Zainstalowana wersja",
-                &format!("{}\n{}", describe(d), d.image()),
-            );
+            // Adres obrazu jest dla obsługi technicznej, nie do czytania: zostaje w podpowiedzi.
+            row(&system_group, "", "Zainstalowana wersja", &describe(d))
+                .set_tooltip_text(Some(d.image()));
         }
         if let Some(d) = status.staged() {
             row(&system_group, "", "Czeka na restart", &describe(d));
