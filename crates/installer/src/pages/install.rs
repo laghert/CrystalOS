@@ -112,6 +112,7 @@ pub fn install(ui: &Rc<Ui>) {
     let mut guard = Some(guard);
     gtk::glib::spawn_future_local(async move {
         let mut failed: Option<String> = None;
+        let mut warnings = Vec::new();
         let mut stage = 0;
         while let Ok(ev) = rx.recv().await {
             match ev {
@@ -133,6 +134,11 @@ pub fn install(ui: &Rc<Ui>) {
                             }
                         }
                         Some("log") => write(v["line"].as_str().unwrap_or("")),
+                        Some("warning") => {
+                            let text = v["message"].as_str().unwrap_or("").to_string();
+                            write(&text);
+                            warnings.push(text);
+                        }
                         Some("error") => failed = v["message"].as_str().map(message),
                         Some("done") => {}
                         _ => write(&line),
@@ -147,6 +153,14 @@ pub fn install(ui: &Rc<Ui>) {
                         say(&ui, Mood::Happy, tr("Gotowe! Udało się."));
                         progress(&ui, if ui.live { tr("Gotowe! Wyjmij pendrive i uruchom ponownie.") } else { tr("Tryb na sucho zakończony: nic nie zostało zmienione.") }, 1.0, started);
                         ui.position.set(9.5);
+                        // System działa, ale o niepełnym przeniesieniu plików trzeba powiedzieć.
+                        for text in &warnings {
+                            let note = label(&format!("⚠  {}", message(text)), "c-badge-warn");
+                            holder.append(&note);
+                        }
+                        if !warnings.is_empty() {
+                            details.set_expanded(true);
+                        }
                         crate::ui::mark_phases(&ui);
                         let b = gtk::Button::builder().label(if ui.live { tr("Uruchom ponownie") } else { tr("Zamknij") }).css_classes(["c-button", "go"]).build();
                         let ui = ui.clone();

@@ -15,6 +15,18 @@ pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
 - `iso` — kontener instalatora (`cage` + instalator).
 - `test` — maszyny wirtualne i zrzuty ekranu.
 
+## Przenoszenie plików z Windowsa
+
+Po wyborze dysku instalator szuka kont Windows, luźnych plików i gier (Steam, Epic, GOG i inne).
+Pliki są domyślnie zaznaczone, gry nie. Źródła otwiera tylko do odczytu.
+
+- Pliki z dysku, który zostaje, kopiuje po instalacji prosto na nowe konto.
+- Pliki z kasowanego dysku najpierw kopiuje na dysk USB i porównuje z oryginałem bajt po bajcie.
+  Dopiero potem czyści dysk. Kopia zostaje na USB.
+- Partycji zaszyfrowanych BitLockerem ani plików trzymanych tylko w chmurze OneDrive nie da się
+  przenieść. Ustawień programów (`AppData`) nie przenosi.
+- Skopiowane gry trafiają do „Gry z Windows”; trzeba je potem dodać w launcherze.
+
 ## Praca lokalna (nic nie zmienia na komputerze)
 
 ```bash

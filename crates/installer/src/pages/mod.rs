@@ -4,11 +4,13 @@ mod account;
 mod apps;
 mod disk;
 mod extras;
+mod files;
 mod install;
 mod network;
 mod region;
 mod summary;
 
+pub use files::{Files, apply_files, back_to_files, show_files};
 pub use install::install;
 pub use region::{LAYOUTS, LOCALES};
 pub use summary::fill_summary;

@@ -405,6 +405,8 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
     where_.append(&manual);
     ui.disk_steps.add_named(&how, Some("how"));
     ui.disk_steps.add_named(&where_, Some("where"));
+    ui.files_box.set_vexpand(true);
+    ui.disk_steps.add_named(&ui.files_box, Some("files"));
     ui.disk_steps.set_vhomogeneous(false);
     body.append(&ui.disk_steps);
 
@@ -467,6 +469,8 @@ pub(super) fn disk(ui: &Rc<Ui>) -> gtk::Box {
                 f.home.clear();
             }
             apply();
+            // Dopiero po liście dysków: szukanie montuje partycje na chwilę.
+            super::files::rescan(&ui);
             });
         })
     };

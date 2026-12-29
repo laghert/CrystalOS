@@ -50,6 +50,13 @@ pub fn fill_summary(ui: &Rc<Ui>) {
             (tr("Miejsce instalacji"), disk),
             (tr("Szyfrowanie"), if cfg.disk.passphrase().is_some() { tr("tak, hasło przy każdym starcie").into() } else { tr("nie (z cudzych rąk dane da się odczytać)").into() }),
             (tr("Plik wymiany"), format!("{} GB", cfg.disk.swap_gb())),
+            (tr("Twoje pliki"), match &cfg.transfer {
+                None => tr("nie przenoszę").into(),
+                Some(t) => match t.stash.as_ref().filter(|_| t.stashed(&cfg.disk).next().is_some()) {
+                    Some(s) => trf("{size}, przez kopię na {usb}", &[("size", &size(t.megabytes())), ("usb", &s.partition)]),
+                    None => size(t.megabytes()),
+                },
+            }),
         ]),
         (tr("Komputer"), "computer-symbolic", "blue", 2, vec![
             (tr("Konto"), format!("{}{}", trf("{user} na komputerze {host}", &[("user", &cfg.user.name), ("host", &cfg.hostname)]), if cfg.user.autologin { tr(", bez logowania") } else { "" })),

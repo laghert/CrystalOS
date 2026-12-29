@@ -68,6 +68,9 @@ pub struct Ui {
     /// Dwa kroki strony dysku: „jak” i „gdzie”.
     pub disk_steps: gtk::Stack,
     pub disk_art: gtk::DrawingArea,
+    /// Trzeci krok: pliki z Windowsa.
+    pub files: RefCell<pages::Files>,
+    pub files_box: gtk::Box,
     /// Krótka rada pod treścią ekranu i jej ramka (znika w czasie instalacji).
     pub hint: gtk::Label,
     pub hint_box: gtk::Box,
@@ -95,7 +98,7 @@ const HINTS: [&str; 9] = [
     "Hasło chroni komputer i jest potrzebne przy instalowaniu programów.",
     "Pulpit decyduje o wyglądzie i obsłudze. CrystalDE to domyślny wybór.",
     "Jeśli nie wiesz, czego potrzebujesz, zostaw jak jest. Resztę dołożysz później.",
-    "Zanim wyczyścisz dysk, skopiuj ważne pliki w bezpieczne miejsce.",
+    "Swoje pliki z Windowsa przeniesiesz w następnym kroku. Na kopię przyda się dysk USB.",
     "Nic nie musisz zaznaczać. Każdy program doinstalujesz później w sklepie LStore.",
     "Po kliknięciu „Zainstaluj” nie da się cofnąć zmian na dysku.",
     "Laptop podłącz do zasilania i nie zamykaj pokrywy.",
@@ -281,6 +284,7 @@ pub fn build(app: &adw::Application, live: bool) {
         compat: vec!["appimage".into()],
         apps: catalog.app.iter().filter(|a| a.id == "firefox").map(|a| a.id.clone()).collect(),
         disk: Disk::Auto { device: String::new(), passphrase: None, swap_gb: 4 },
+        transfer: None,
     };
     if demo.is_some() {
         cfg.user = User { name: "ola".into(), full_name: "Ola".into(), password: "przykladowe".into(), admin: true, autologin: false };
@@ -294,8 +298,8 @@ pub fn build(app: &adw::Application, live: bool) {
     let ui = assemble(win.clone(), live, cfg, start_theme);
     let start = demo.unwrap_or(0).min(PAGES.len() - 1);
     show(&ui, start);
-    if env("CRYSTALOS_SUB").is_some() {
-        disk_step(&ui, true);
+    if let Some(sub) = env("CRYSTALOS_SUB") {
+        disk_step(&ui, if sub == "files" { "files" } else { "where" });
     }
     win.fullscreen();
     win.present();
@@ -370,6 +374,8 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
         disk_size_mb: Cell::new(0),
         disk_steps: gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build(),
         disk_art: gtk::DrawingArea::new(),
+        files: RefCell::default(),
+        files_box: crate::widgets::column(10),
         hint: label("", "c-hint-text"),
         hint_box: gtk::Box::builder().spacing(12).css_classes(["c-hint"]).build(),
         pokes: Cell::new(0),
@@ -429,10 +435,10 @@ fn assemble(win: adw::ApplicationWindow, live: bool, cfg: InstallConfig, start_t
 
     let u = ui.clone();
     ui.back.connect_clicked(move |_| {
-        if u.page.get() == 5 && u.disk_steps.visible_child_name().as_deref() == Some("where") {
-            disk_step(&u, false);
-        } else {
-            show(&u, u.page.get().saturating_sub(1));
+        match (u.page.get(), u.disk_steps.visible_child_name().as_deref()) {
+            (5, Some("where")) => disk_step(&u, "how"),
+            (5, Some("files")) => disk_step(&u, "where"),
+            (page, _) => show(&u, page.saturating_sub(1)),
         }
     });
     let u = ui.clone();
@@ -472,14 +478,18 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
     relabel(ui);
     ui.hint.set_label(tr(HINTS[page]));
     // Na gęstych ekranach rada zabierałaby miejsce treści.
-    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("where");
+    let place = page == 5 && ui.disk_steps.visible_child_name().as_deref() != Some("how");
     ui.hint_box.set_visible(page == 0 || (page == 5 && !place));
     refresh_next(ui);
     let (mood, text) = MOODS[page];
     say(ui, mood, tr(text));
     if page == 5 {
-        // Z dalszych stron wraca się od razu do wyboru dysku.
-        disk_step(ui, before > 5);
+        // Z dalszych stron wraca się od razu do wyboru dysku albo plików.
+        match before {
+            6 => pages::back_to_files(ui),
+            b if b > 5 => disk_step(ui, "where"),
+            _ => disk_step(ui, "how"),
+        }
     }
     ui.back.set_visible(page > 0 && page < 8);
     ui.next.set_visible(page < 8);
@@ -500,6 +510,12 @@ pub fn show(ui: &Rc<Ui>, page: usize) {
 
 /// Na stronie pulpitu bez gotowego obrazu nie da się iść dalej i od razu widać dlaczego.
 pub fn refresh_next(ui: &Ui) {
+    if ui.page.get() == 5 {
+        // Dopóki szukamy plików, nie da się ich przypadkiem pominąć.
+        let files = ui.disk_steps.visible_child_name().as_deref() == Some("files");
+        ui.next.set_sensitive(!(files && ui.files.borrow().scanning()));
+        return;
+    }
     let blocked = ui.page.get() == 3 && !crate::desktop::PUBLISHED.contains(&ui.cfg.borrow().desktop.as_str());
     ui.next.set_sensitive(!blocked);
     if ui.page.get() == 3 {
@@ -573,21 +589,39 @@ fn check_page(ui: &Ui, page: usize) -> Result<(), String> {
 }
 
 /// Przełącza stronę dysku między pytaniem „jak” a wyborem „gdzie”.
-pub fn disk_step(ui: &Ui, place: bool) {
-    ui.disk_steps.set_visible_child_name(if place { "where" } else { "how" });
+pub fn disk_step(ui: &Rc<Ui>, step: &str) {
+    ui.disk_steps.set_visible_child_name(step);
     set_error(ui, "");
-    ui.hint_box.set_visible(!place);
-    ui.subtitle.set_label(match (place, ui.advanced.get()) {
-        (false, _) => tr("Jak chcesz zainstalować CrystalOS?"),
-        (true, false) => tr("Na którym dysku zainstalować?"),
-        (true, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
+    ui.hint_box.set_visible(step == "how");
+    ui.subtitle.set_label(match (step, ui.advanced.get()) {
+        ("how", _) => tr("Jak chcesz zainstalować CrystalOS?"),
+        ("files", _) => tr("Zabierz swoje pliki z Windowsa."),
+        (_, false) => tr("Na którym dysku zainstalować?"),
+        (_, true) => tr("Przygotuj partycje i wskaż, do czego służą."),
     });
+    if step == "files" {
+        pages::show_files(ui);
+    }
+    refresh_next(ui);
 }
 
 fn advance(ui: &Rc<Ui>) {
     let page = ui.page.get();
     if page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("how") {
-        disk_step(ui, true);
+        disk_step(ui, "where");
+        return;
+    }
+    let files_step = page == 5 && ui.disk_steps.visible_child_name().as_deref() == Some("files");
+    if files_step {
+        if ui.files.borrow().scanning() {
+            return;
+        }
+        if let Err(e) = pages::apply_files(ui) {
+            set_error(ui, &message(&e));
+            say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
+            return;
+        }
+        show(ui, page + 1);
         return;
     }
     if page == 1 && ui.live {
@@ -609,9 +643,17 @@ fn advance(ui: &Rc<Ui>) {
         });
         return;
     }
+    if page == 5 {
+        // Stary wybór plików mógł dotyczyć innego dysku.
+        ui.cfg.borrow_mut().transfer = None;
+    }
     if let Err(e) = check_page(ui, page) {
         set_error(ui, &message(&e));
         say(ui, Mood::Error, tr("Ojej, coś tu nie gra."));
+        return;
+    }
+    if page == 5 && ui.files.borrow().worth_asking() {
+        disk_step(ui, "files");
         return;
     }
     show(ui, page + 1);
