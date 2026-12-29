@@ -27,7 +27,7 @@ dnf -y remove firefox firefox-langpacks
 
 # Logo przy starcie: CrystalOS zamiast Fedory. Obraz siedzi w plikach startowych (initramfs),
 # więc trzeba je zbudować od nowa.
-install -Dm644 /ctx/boot.png /usr/share/plymouth/themes/spinner/watermark.png
+install -Dm644 /ctx/watermark.png /usr/share/plymouth/themes/spinner/watermark.png
 DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kernel" --reproducible --zstd --add ostree -f "/usr/lib/modules/$kernel/initramfs.img"
 chmod 0600 "/usr/lib/modules/$kernel/initramfs.img"
 

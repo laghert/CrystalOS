@@ -1,5 +1,6 @@
 //! Ukryte gry na czas instalacji: szachy (silnik Stockfish), saper i łapanie kryształów.
 
+use crate::i18n::{tr, trf};
 use crate::ui::{Ui, say};
 use crate::widgets::{column, label, row};
 use crate::zywy::Mood;
@@ -22,11 +23,11 @@ pub fn open(ui: &Rc<Ui>) {
         return;
     }
     let stack = gtk::Stack::builder().vexpand(true).hhomogeneous(true).build();
-    stack.add_titled(&chess(ui), Some("szachy"), "Szachy");
-    stack.add_titled(&mines(ui), Some("saper"), "Saper");
-    stack.add_titled(&catch(), Some("lapanie"), "Łap kryształy");
+    stack.add_titled(&chess(ui), Some("szachy"), tr("Szachy"));
+    stack.add_titled(&mines(ui), Some("saper"), tr("Saper"));
+    stack.add_titled(&catch(), Some("lapanie"), tr("Łap kryształy"));
     let switcher = gtk::StackSwitcher::builder().stack(&stack).halign(gtk::Align::Center).hexpand(true).build();
-    let close = gtk::Button::builder().label("Zamknij gry").css_classes(["c-button"]).build();
+    let close = gtk::Button::builder().label(tr("Zamknij gry")).css_classes(["c-button"]).build();
     let head = row(10);
     head.append(&switcher);
     head.append(&close);
@@ -52,7 +53,7 @@ pub fn open(ui: &Rc<Ui>) {
     });
     panel.add_controller(keys);
     ui.layer.add_overlay(&panel);
-    say(ui, Mood::Happy, "Zagrajmy! A instalacja leci sobie dalej.");
+    say(ui, Mood::Happy, tr("Zagrajmy! A instalacja leci sobie dalej."));
     switcher.child_focus(gtk::DirectionType::TabForward);
 }
 
@@ -114,7 +115,7 @@ fn uci(m: Move) -> String {
 
 fn chess(ui: &Rc<Ui>) -> gtk::Box {
     let state = Rc::new(RefCell::new(Board { pos: Chess::default(), selected: None, last: Vec::new(), thinking: false, skill: 3, game: 0 }));
-    let status = label("Grasz białymi.", "c-title");
+    let status = label(tr("Grasz białymi."), "c-title");
     let grid = gtk::Grid::builder().halign(gtk::Align::Center).row_homogeneous(true).column_homogeneous(true).css_classes(["c-board"]).build();
     let cells: Vec<gtk::Button> = (0..64).map(|i| {
         let square = Square::new(i);
@@ -161,20 +162,20 @@ fn chess(ui: &Rc<Ui>) -> gtk::Box {
             let s = state.borrow();
             let text = if s.pos.is_checkmate() {
                 if s.pos.turn() == Color::White {
-                    say(&ui, Mood::Happy, "Mat! Tym razem ja.");
-                    "Mat. Wygrywa Aksel."
+                    say(&ui, Mood::Happy, tr("Mat! Tym razem ja."));
+                    tr("Mat. Wygrywa Aksel.")
                 } else {
-                    say(&ui, Mood::Error, "Mat! Jak to zrobiłeś?!");
-                    "Mat. Wygrywasz!"
+                    say(&ui, Mood::Error, tr("Mat! Jak to zrobiłeś?!"));
+                    tr("Mat. Wygrywasz!")
                 }
             } else if s.pos.is_game_over() {
-                "Remis."
+                tr("Remis.")
             } else if s.thinking {
-                "Aksel myśli…"
+                tr("Aksel myśli…")
             } else if s.pos.is_check() {
-                "Szach!"
+                tr("Szach!")
             } else {
-                "Twój ruch."
+                tr("Twój ruch.")
             };
             status.set_label(text);
         })
@@ -210,7 +211,7 @@ fn chess(ui: &Rc<Ui>) -> gtk::Box {
             paint();
             verdict();
             let Some((game, fen, skill, true)) = reply else { return };
-            say(&ui, Mood::Think, "Hmm…");
+            say(&ui, Mood::Think, tr("Hmm…"));
             let (state, paint, verdict) = (state.clone(), paint.clone(), verdict.clone());
             glib::spawn_future_local(async move {
                 let engine = gio::spawn_blocking(move || stockfish(&fen, skill)).await.ok().flatten();
@@ -236,7 +237,7 @@ fn chess(ui: &Rc<Ui>) -> gtk::Box {
     }
 
     let (s, p, v) = (state.clone(), paint.clone(), verdict.clone());
-    let again = gtk::Button::builder().label("Od nowa").css_classes(["c-button"]).build();
+    let again = gtk::Button::builder().label(tr("Od nowa")).css_classes(["c-button"]).build();
     again.connect_clicked(move |_| {
         {
             let mut b = s.borrow_mut();
@@ -250,7 +251,7 @@ fn chess(ui: &Rc<Ui>) -> gtk::Box {
         v();
     });
     let s = state.clone();
-    let level = crate::widgets::dropdown(&["Łatwy", "Średni", "Trudny"], 1, move |i| s.borrow_mut().skill = [0, 3, 12][i]);
+    let level = crate::widgets::dropdown(&[tr("Łatwy"), tr("Średni"), tr("Trudny")], 1, move |i| s.borrow_mut().skill = [0, 3, 12][i]);
     let tools = row(10);
     tools.set_halign(gtk::Align::Center);
     tools.append(&level);
@@ -318,7 +319,7 @@ impl Field {
 fn mines(ui: &Rc<Ui>) -> gtk::Box {
     let fresh = || Field { mines: Vec::new(), open: vec![false; SIDE * SIDE], flag: vec![false; SIDE * SIDE], over: false };
     let state = Rc::new(RefCell::new(fresh()));
-    let status = label("Prawy przycisk stawia flagę.", "c-title");
+    let status = label(tr("Prawy przycisk stawia flagę."), "c-title");
     status.set_halign(gtk::Align::Center);
     let grid = gtk::Grid::builder().halign(gtk::Align::Center).row_spacing(3).column_spacing(3).css_classes(["c-mines"]).build();
     let cells: Vec<gtk::Button> = (0..SIDE * SIDE).map(|i| {
@@ -341,7 +342,7 @@ fn mines(ui: &Rc<Ui>) -> gtk::Box {
                 };
                 cell.set_label(&text);
                 cell.set_css_classes(&[class]);
-                cell.update_property(&[gtk::accessible::Property::Label(&format!("pole {}, {}", i / SIDE + 1, i % SIDE + 1))]);
+                cell.update_property(&[gtk::accessible::Property::Label(&trf("pole {row}, {col}", &[("row", &(i / SIDE + 1).to_string()), ("col", &(i % SIDE + 1).to_string())]))]);
             }
         })
     };
@@ -363,12 +364,12 @@ fn mines(ui: &Rc<Ui>) -> gtk::Box {
                     for n in 0..SIDE * SIDE {
                         f.open[n] |= f.mines[n];
                     }
-                    status.set_label("Bum! Jeszcze raz?");
-                    say(&ui, Mood::Error, "Bum! Spróbuj jeszcze raz.");
+                    status.set_label(tr("Bum! Jeszcze raz?"));
+                    say(&ui, Mood::Error, tr("Bum! Spróbuj jeszcze raz."));
                 } else if f.won() {
                     f.over = true;
-                    status.set_label("Wszystkie miny ominięte!");
-                    say(&ui, Mood::Happy, "Saper z Ciebie!");
+                    status.set_label(tr("Wszystkie miny ominięte!"));
+                    say(&ui, Mood::Happy, tr("Saper z Ciebie!"));
                 }
             }
             p();
@@ -389,11 +390,11 @@ fn mines(ui: &Rc<Ui>) -> gtk::Box {
         });
         cell.add_controller(flag);
     }
-    let again = gtk::Button::builder().label("Od nowa").css_classes(["c-button"]).halign(gtk::Align::Center).build();
+    let again = gtk::Button::builder().label(tr("Od nowa")).css_classes(["c-button"]).halign(gtk::Align::Center).build();
     let (s, p, st) = (state.clone(), paint.clone(), status.clone());
     again.connect_clicked(move |_| {
         *s.borrow_mut() = fresh();
-        st.set_label("Prawy przycisk stawia flagę.");
+        st.set_label(tr("Prawy przycisk stawia flagę."));
         p();
     });
     let page = column(10);
@@ -513,11 +514,11 @@ fn catch() -> gtk::Box {
         cr.set_source_rgb(1.0, 1.0, 1.0);
         cr.set_font_size(16.0);
         cr.move_to(12.0, 24.0);
-        let _ = cr.show_text(&format!("Kryształy: {}   Rekord: {}   Życia: {}", s.score, s.best, s.lives));
+        let _ = cr.show_text(&trf("Kryształy: {score}   Rekord: {best}   Życia: {lives}", &[("score", &s.score.to_string()), ("best", &s.best.to_string()), ("lives", &s.lives.to_string())]));
         if s.lives == 0 {
             cr.set_font_size(22.0);
             cr.move_to(w / 2.0 - 190.0, h / 2.0);
-            let _ = cr.show_text("Koniec! Kliknij, żeby zagrać jeszcze raz.");
+            let _ = cr.show_text(tr("Koniec! Kliknij, żeby zagrać jeszcze raz."));
         }
     });
     let motion = gtk::EventControllerMotion::new();
@@ -555,7 +556,7 @@ fn catch() -> gtk::Box {
         glib::ControlFlow::Continue
     });
     let page = column(8);
-    let hint = label("Ruszaj myszką albo strzałkami. Kryształy łap, puszki omijaj.", "c-title");
+    let hint = label(tr("Ruszaj myszką albo strzałkami. Kryształy łap, puszki omijaj."), "c-title");
     hint.set_halign(gtk::Align::Center);
     page.append(&hint);
     page.append(&area);

@@ -81,11 +81,21 @@ impl Canvas {
         if normal.2 < 0.0 {
             normal = normal.mul(-1.0);
         }
+        self.smooth([a, b, c], [normal; 3], colour, gloss);
+    }
+
+    /// Trójkąt z osobną normalną w każdym rogu, więc ścianki nie mają ostrych krawędzi.
+    fn smooth(&mut self, [a, b, c]: [V; 3], normals: [V; 3], colour: [f32; 3], gloss: f32) {
         let light = V(-0.45, -0.65, 0.62).unit();
-        let diffuse = normal.dot(light).max(0.0);
         let half = light.add(V(0.0, 0.0, 1.0)).unit();
-        let shine = normal.dot(half).max(0.0).powi(30) * gloss;
-        let rgb: [u8; 3] = std::array::from_fn(|i| ((colour[i] * (0.52 + 0.58 * diffuse) + shine) * 255.0).clamp(0.0, 255.0) as u8);
+        let lit = |n: V| {
+            let diffuse = n.dot(light).max(0.0);
+            let shine = n.dot(half).max(0.0).powi(40) * gloss;
+            // Jaśniejsza obwódka od tyłu odcina postać od tła.
+            let rim = (1.0 - n.2.abs()).powi(3) * 0.28;
+            [0.58 + 0.50 * diffuse, shine + rim]
+        };
+        let shades = normals.map(lit);
 
         let (a, b, c) = (Self::project(a), Self::project(b), Self::project(c));
         let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
@@ -109,6 +119,9 @@ impl Canvas {
                 let at = y * SIZE + x;
                 if z > self.depth[at] {
                     self.depth[at] = z;
+                    let k = w0 * shades[0][0] + w1 * shades[1][0] + w2 * shades[2][0];
+                    let add = w0 * shades[0][1] + w1 * shades[1][1] + w2 * shades[2][1];
+                    let rgb: [u8; 3] = std::array::from_fn(|i| ((colour[i] * k + add) * 255.0).clamp(0.0, 255.0) as u8);
                     self.pixels[at * 4..at * 4 + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
                 }
             }
@@ -117,20 +130,27 @@ impl Canvas {
 
     /// Elipsoida z niewielu ścianek.
     fn ball(&mut self, centre: V, radii: V, colour: [f32; 3], gloss: f32, turn: Turn) {
-        const RINGS: usize = 9;
-        const SIDES: usize = 14;
+        const RINGS: usize = 14;
+        const SIDES: usize = 22;
         let at = |i: usize, j: usize| {
             let (lat, lon) = (PI * i as f32 / RINGS as f32, TAU * j as f32 / SIDES as f32);
             turn.apply(centre.add(V(radii.0 * lat.sin() * lon.cos(), -radii.1 * lat.cos(), radii.2 * lat.sin() * lon.sin())))
+        };
+        // Normalna elipsoidy: kierunek od środka podzielony przez kwadraty promieni.
+        let normal = |p: V| {
+            let q = p.sub(turn.apply(centre));
+            let local = Turn { pivot: V(0.0, 0.0, 0.0), roll: -turn.roll, yaw: 0.0 }.apply(q);
+            let n = V(local.0 / (radii.0 * radii.0), local.1 / (radii.1 * radii.1), local.2 / (radii.2 * radii.2)).unit();
+            Turn { pivot: V(0.0, 0.0, 0.0), roll: turn.roll, yaw: 0.0 }.apply(n)
         };
         for i in 0..RINGS {
             for j in 0..SIDES {
                 let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
                 if i + 1 < RINGS {
-                    self.triangle(a, b, c, colour, gloss);
+                    self.smooth([a, b, c], [normal(a), normal(b), normal(c)], colour, gloss);
                 }
                 if i > 0 {
-                    self.triangle(a, c, d, colour, gloss);
+                    self.smooth([a, c, d], [normal(a), normal(c), normal(d)], colour, gloss);
                 }
             }
         }

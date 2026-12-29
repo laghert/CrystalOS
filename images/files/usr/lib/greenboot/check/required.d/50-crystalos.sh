@@ -5,6 +5,7 @@
 set -u
 fail() { echo "CrystalOS: $*" >&2; exit 1; }
 
+echo "Sprawdzam, czy programom niczego nie brakuje…"
 for f in /usr/bin/{llwm,crystal-*,lfiles,lvideos,lterm,lstore,amethyst,quartz,sddm,gdm,lightdm} /usr/sbin/{gdm,lightdm} \
     /usr/libexec/XDGPortaLL /usr/lib/wayfire/*.so; do
     [[ -f $f ]] || continue
@@ -17,6 +18,7 @@ if [[ ${VARIANT_ID:-} == crystalde ]]; then
     timeout 20 llwm --version >/dev/null 2>&1 || fail "kompozytor llwm się nie uruchamia"
 fi
 
+echo "Sprawdzam ekran logowania (do kilkunastu sekund)…"
 # Ekran logowania ma wstać i nie paść zaraz po starcie.
 for _ in $(seq 60); do
     systemctl is-active --quiet display-manager.service && break
@@ -24,3 +26,4 @@ for _ in $(seq 60); do
 done
 sleep 15
 systemctl is-active --quiet display-manager.service || fail "ekran logowania nie działa"
+echo "System w porządku."
