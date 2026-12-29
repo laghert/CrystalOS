@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# desktop-names KATALOG: zwykłe nazwy programów po polsku i hasła z Windowsa w ich wpisach
+# .desktop. Używane przy budowie obrazu i przez apps-update (nakładka przynosi nowe wpisy).
+set -euo pipefail
+dir=$1
+mark='X-CrystalOS-Names=1'
+
+# name PLIK "Polska nazwa (pusta = bez zmiany)" "hasła;po;średniku;"
+name() {
+    local file=$dir/$1 out
+    [[ -f $file ]] || return 0
+    ! grep -qx "$mark" "$file" || return 0
+    out=$(awk -v pl="$2" -v words="$3" -v mark="$mark" '
+        function list(s) { if (s != "" && s !~ /;$/) s = s ";"; return s }
+        function finish() {
+            if (pl != "") print "Name[pl]=" pl
+            else if (old != "") print "Name[pl]=" old
+            print "Keywords=" list(en) words
+            print "Keywords[pl]=" list(plk != "" ? plk : en) words
+            print mark
+            done = 1
+        }
+        /^\[/ { if (main && !done) finish(); main = ($0 == "[Desktop Entry]") }
+        main && /^Name\[pl\]=/ { old = substr($0, index($0, "=") + 1); next }
+        main && /^Keywords=/ { en = substr($0, index($0, "=") + 1); next }
+        main && /^Keywords\[pl\]=/ { plk = substr($0, index($0, "=") + 1); next }
+        { print }
+        END { if (main && !done) finish() }
+    ' "$file")
+    printf '%s\n' "$out" >"$file"
+}
+
+name lstore.desktop "Sklep" "sklep;programy;aplikacje;instaluj;pobierz;microsoft store;"
+name dev.crystalde.LFiles.desktop "Pliki" "pliki;foldery;eksplorator;mój komputer;explorer;"
+name lterm.desktop "Terminal" "konsola;wiersz polecenia;cmd;powershell;"
+name dev.crystalde.LVideos.desktop "Filmy" "filmy;wideo;odtwarzacz;"
+name dev.crystalde.Amethyst.desktop "Instalator programów" "instalator;exe;msi;deb;rpm;setup;"
+name dev.crystalos.Quartz.desktop "Naprawa i aktualizacje" "naprawa;aktualizacje;windows update;przywracanie;kopia;sterowniki;"
+name dev.crystalde.Settings.desktop "Ustawienia" "panel sterowania;control panel;opcje;konfiguracja;"
+name dev.crystalde.Calculator.desktop "Kalkulator" "kalkulator;liczydło;"
+name org.gnome.TextEditor.desktop "" "notatnik;notepad;tekst;"
+name org.gnome.Loupe.desktop "" "zdjęcia;obrazy;fotografie;"
+name org.gnome.DiskUtility.desktop "" "dyski;partycje;pendrive;formatowanie;"

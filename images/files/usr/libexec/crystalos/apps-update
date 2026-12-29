@@ -6,6 +6,8 @@ set -euo pipefail
 ext=${CRYSTALOS_EXT:-/var/lib/extensions/crystalos-apps}
 apps=${CRYSTALOS_APPS:-/usr/share/crystalos/apps}
 release=${CRYSTALOS_RELEASE:-https://github.com/laghert/CrystalOS/releases/download/programy}
+names=${CRYSTALOS_NAMES:-/usr/libexec/crystalos/desktop-names}
+os_release=${CRYSTALOS_OS_RELEASE:-/usr/lib/os-release}
 
 drop() {
     [[ -d $ext ]] || return 0
@@ -71,6 +73,11 @@ for app in "${wanted[@]}"; do
     tar -xzf "$tmp/$file" --no-same-owner -C "$new"
     echo "$name: nowa wersja ${commit:0:7}"
 done
+
+# Paczki mają wpisy z oryginalnymi nazwami; w CrystalDE zostają nasze.
+if grep -qx 'VARIANT_ID=crystalde' "$os_release" && [[ -d $new/usr/share/applications ]]; then
+    "$names" "$new/usr/share/applications"
+fi
 
 mkdir -p "$new/usr/lib/extension-release.d"
 echo 'ID=_any' >"$new/usr/lib/extension-release.d/extension-release.crystalos-apps"

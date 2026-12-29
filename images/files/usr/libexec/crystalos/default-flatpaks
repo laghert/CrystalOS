@@ -1,9 +1,28 @@
 #!/usr/bin/bash
 # Programy, których nie ma w obrazie: dociągane raz, przy pierwszym starcie z internetem.
 # Kto je potem odinstaluje, temu nie wracają.
+# Po dopisaniu programu: podbij numer znacznika (tu i w crystalos-flatpaks.service)
+# i pomiń to, co poprzednia wersja już instalowała.
 set -euo pipefail
-done_file=/var/lib/crystalos/flatpaks-done
-flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --system --noninteractive --or-update flathub io.missioncenter.MissionCenter
-mkdir -p "$(dirname "$done_file")"
+dir=/var/lib/crystalos
+done_file=$dir/flatpaks-done-2
+apps=()
+# Pierwsza wersja listy (znacznik flatpaks-done) miała tylko Mission Center.
+[[ -e $dir/flatpaks-done ]] || apps+=(io.missioncenter.MissionCenter)
+# shellcheck disable=SC1091
+. /usr/lib/os-release
+if [[ ${VARIANT_ID:-} == crystalde ]]; then
+    apps+=(
+        org.gnome.Calendar   # kalendarz
+        org.gnome.Snapshot   # aparat
+        org.gnome.SimpleScan # skaner
+        org.gnome.FileRoller # archiwa
+        io.bassi.Amberol     # muzyka
+    )
+fi
+if ((${#apps[@]})); then
+    flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install --system --noninteractive --or-update flathub "${apps[@]}"
+fi
+mkdir -p "$dir"
 touch "$done_file"

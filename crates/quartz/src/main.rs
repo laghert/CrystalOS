@@ -265,6 +265,9 @@ fn run(win: &Rc<Win>, title: &'static str, commands: Vec<Vec<String>>) {
             }
         }
         progress.set_step(failed.unwrap_or("Gotowe!"), 1.0);
+        if failed.is_some() {
+            progress.show_log();
+        }
         win.busy.set(false);
         shown.set_can_pop(true);
         done.set_visible(true);
