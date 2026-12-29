@@ -62,7 +62,7 @@ pub(super) fn extras(ui: &Rc<Ui>) -> gtk::Box {
         card.set_vexpand(false);
         body.append(&card);
     }
-    body.append(&label(tr("Programy z innych systemów (otworzysz je w Amethyst)"), "c-section"));
+    body.append(&label(tr("Programy z innych systemów (otworzysz je w Sklepie)"), "c-section"));
     let mut tiles = Vec::new();
     for c in &ui.catalog.compat {
         // Krótko, żeby wszystko mieściło się bez przewijania; pełne ostrzeżenie w dymku.

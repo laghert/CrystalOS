@@ -7,7 +7,7 @@ use crate::dialog::{self, Answer, Dialog};
 const TIPS: [(&str, &str); 5] = [
     ("Aktualizacje bez strachu", "System aktualizuje się w całości. Jeśli coś pójdzie źle, przy starcie wybierzesz poprzednią wersję."),
     ("Sklep LStore", "Kolejne aplikacje doinstalujesz jednym kliknięciem, bez szukania po stronach."),
-    ("Programy z innych systemów", "Amethyst przyjmuje pliki .deb, .rpm, AppImage i .exe w jednym miejscu."),
+    ("Programy z innych systemów", "Sklep przyjmuje pliki .deb, .rpm, AppImage i .exe w jednym miejscu."),
     ("Szukaj wszystkiego", "Jeden pasek znajduje aplikacje, okna i muzykę, a przy okazji liczy."),
     ("Nie chcesz tylko czekać?", "Kliknij „Zagraj” albo pięć razy Aksela. Instalacja idzie dalej."),
 ];

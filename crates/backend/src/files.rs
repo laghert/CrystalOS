@@ -253,7 +253,7 @@ pub fn restore(transfer: &Transfer, disk: &Disk, home: &str, locale: &str, progr
     let mut report = Report::default();
     let stashed: Vec<Item> = transfer.stashed(disk).cloned().collect();
     let usb = match &transfer.stash {
-        Some(t) if !stashed.is_empty() => Mount::new(&t.partition, &t.fs, false).map_err(&mut |e| {
+        Some(t) if !stashed.is_empty() => Mount::new(&t.partition, &t.fs, false).map_err(|e| {
             warn(format!("Nie można otworzyć dysku USB z kopią: {e}"));
         }),
         _ => Err(()),
