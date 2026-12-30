@@ -293,8 +293,13 @@ fn check_crystal_apps() -> Vec<App> {
     else {
         return Vec::new();
     };
-    let manifest_url = "https://github.com/laghert/CrystalOS/releases/download/programy/manifest.txt";
-    let Some(manifest) = output("curl", &["-fsSL", "--proto", "=https", manifest_url]) else {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let manifest_url = format!(
+        "https://github.com/laghert/CrystalOS/releases/download/programy/manifest.txt?t={ts}"
+    );
+    let Some(manifest) = output("curl", &["-fsSL", "--proto", "=https", &manifest_url]) else {
         return Vec::new();
     };
     let overlay_state =

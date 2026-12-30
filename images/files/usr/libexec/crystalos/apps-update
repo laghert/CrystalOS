@@ -30,7 +30,7 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-fetch manifest.txt "$tmp/manifest"
+fetch "manifest.txt?t=$(date +%s)" "$tmp/manifest"
 read -r key time <"$tmp/manifest"
 [[ $key == time && $time =~ ^[0-9]+$ ]] || die "Spis programów jest uszkodzony, nic nie zmieniam."
 if ((time <= image_time)); then
