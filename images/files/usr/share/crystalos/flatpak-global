@@ -1,3 +1,8 @@
-# Flatpaki widzą styl przycisków okien, który sesja wpisuje do gtk.css użytkownika.
+# Flatpaki widzą styl przycisków okien, czcionki i motyw CrystalDE oraz uruchamiają się natywnie na Wayland.
 [Context]
-filesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;
+filesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;xdg-config/fontconfig:ro;xdg-config/crystalde:ro;
+
+[Environment]
+ELECTRON_OZONE_PLATFORM_HINT=auto
+QT_QPA_PLATFORM=wayland;xcb
+SDL_VIDEODRIVER=wayland,x11
