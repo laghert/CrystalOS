@@ -1,16 +1,16 @@
 [Default Applications]
-application/vnd.debian.binary-package=lstore.desktop
-application/x-deb=lstore.desktop
-application/x-rpm=lstore.desktop
-application/vnd.appimage=lstore.desktop
-application/x-iso9660-appimage=lstore.desktop
-application/x-ms-dos-executable=lstore.desktop
-application/x-msdownload=lstore.desktop
-application/x-msdos-program=lstore.desktop
-application/x-msi=lstore.desktop
+application/vnd.debian.binary-package=dev.crystalde.Amethyst.desktop
+application/x-deb=dev.crystalde.Amethyst.desktop
+application/x-rpm=dev.crystalde.Amethyst.desktop
+application/vnd.appimage=dev.crystalde.Amethyst.desktop
+application/x-iso9660-appimage=dev.crystalde.Amethyst.desktop
+application/x-ms-dos-executable=dev.crystalde.Amethyst.desktop
+application/x-msdownload=dev.crystalde.Amethyst.desktop
+application/x-msdos-program=dev.crystalde.Amethyst.desktop
+application/x-msi=dev.crystalde.Amethyst.desktop
 inode/directory=dev.crystalde.LFiles.desktop
-application/vnd.microsoft.portable-executable=lstore.desktop
-application/vnd.flatpak.ref=lstore.desktop
+application/vnd.microsoft.portable-executable=dev.crystalde.Amethyst.desktop
+application/vnd.flatpak.ref=dev.crystalde.Amethyst.desktop
 application/pdf=org.gnome.Papers.desktop
 image/png=org.gnome.Loupe.desktop
 image/jpeg=org.gnome.Loupe.desktop

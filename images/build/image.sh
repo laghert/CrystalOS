@@ -63,7 +63,7 @@ for unit in NetworkManager-wait-online.service fedora-atomic-desktop-appstream-c
     systemctl disable "$unit" 2>/dev/null || true
 done
 systemctl set-default graphical.target
-# Pliki .deb, .exe itd. otwiera sklep (polskie nazwy nadaje desktop-names).
+# Sklep umie otworzyć paczki; domyślnie robi to Amethyst (etc/xdg/mimeapps.list).
 apps=/usr/share/applications
 if [[ -f $apps/lstore.desktop ]]; then
     sed -i 's|^MimeType=.*|MimeType=application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/x-msi;application/vnd.microsoft.portable-executable;|' $apps/lstore.desktop
