@@ -68,7 +68,7 @@ apps=/usr/share/applications
 if [[ -f $apps/lstore.desktop ]]; then
     sed -i 's|^MimeType=.*|MimeType=application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/x-msi;application/vnd.microsoft.portable-executable;|' $apps/lstore.desktop
     # Amethyst zostaje jako polecenie, ale w menu nie dubluje sklepu.
-    [[ ! -f $apps/dev.crystalde.Amethyst.desktop ]] || echo 'NoDisplay=true' >>$apps/dev.crystalde.Amethyst.desktop
+    # Amethyst zostaje bez NoDisplay=true, żeby portale Flatpak (Brave itd.) widziały go jako handler .deb/.rpm/.flatpakref.
 fi
 
 ldconfig
