@@ -38,12 +38,13 @@ jobs:
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: |
-          shellcheck -x test/vm.sh test/session.sh test/update.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/libexec/crystalos/layered images/files/usr/libexec/crystalos/upgrade images/files/usr/libexec/crystalos/broadcom-wl images/files/usr/libexec/crystalos/auto-update images/files/usr/libexec/crystalos/apps-update images/files/usr/libexec/crystalos/desktop-names test/apps-update.sh test/needs-image.sh images/files/usr/libexec/crystalos/update-notify images/files/usr/libexec/crystalos/default-flatpaks images/files/usr/libexec/crystalos/greeter images/files/usr/libexec/crystalos/session-env images/files/usr/libexec/crystalos/home-snapshot images/files/etc/profile.d/*.sh test/greeter.sh images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
+          shellcheck -x test/vm.sh test/session.sh test/update.sh images/build/*.sh iso/build.sh images/files/usr/libexec/crystalos/session images/files/usr/libexec/crystalos/system-action images/files/usr/libexec/crystalos/layered images/files/usr/libexec/crystalos/upgrade images/files/usr/libexec/crystalos/broadcom-wl images/files/usr/libexec/crystalos/auto-update images/files/usr/libexec/crystalos/apps-update images/files/usr/libexec/crystalos/desktop-names images/files/usr/libexec/crystalos/firefox-buttons test/firefox-buttons.sh test/apps-update.sh test/needs-image.sh images/files/usr/libexec/crystalos/update-notify images/files/usr/libexec/crystalos/default-flatpaks images/files/usr/libexec/crystalos/greeter images/files/usr/libexec/crystalos/session-env images/files/usr/libexec/crystalos/home-snapshot images/files/etc/profile.d/*.sh test/greeter.sh images/files/usr/lib/greenboot/*.d/*.sh images/files/usr/lib/greenboot/check/required.d/*.sh
           test/session.sh
           test/update.sh
           test/apps-update.sh
           test/needs-image.sh
           test/greeter.sh
+          test/firefox-buttons.sh
           zsh -n images/files/usr/share/crystalos/zshrc images/files/etc/skel/.zshrc
         env:
           LANG: C.UTF-8 # bez tego shellcheck wywala się na polskich znakach

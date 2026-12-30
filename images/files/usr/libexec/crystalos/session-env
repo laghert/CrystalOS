@@ -4,6 +4,8 @@
 systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
 systemctl --user reset-failed 'xdg-desktop-portal*' 2>/dev/null
 systemctl --user start crystalos-session.target
+# Także dla profilu, który powstał przed tą wersją systemu.
+systemctl --user start --no-block crystalos-firefox.service
 
 # CrystalDE nie czyta /etc/xdg/autostart, więc katalogi (Pobrane, Obrazy…) zakładamy sami.
 command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update

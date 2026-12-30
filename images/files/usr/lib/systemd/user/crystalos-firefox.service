@@ -1,0 +1,6 @@
+[Unit]
+Description=CrystalOS: przyciski okna w Firefoksie
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/firefox-buttons

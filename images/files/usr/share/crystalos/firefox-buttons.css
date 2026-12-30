@@ -1,0 +1,21 @@
+/* crystalos:przyciski */
+/* Kontrolki okna: kolorowe kropki jak w pozostałych programach. */
+.titlebar-buttonbox { margin-inline: 8px !important; align-items: center !important; }
+.titlebar-buttonbox > .titlebar-button {
+  appearance: none !important; background: none !important; border: none !important;
+  min-width: 0 !important; padding: 0 4px !important; margin: 0 !important;
+}
+.titlebar-buttonbox > .titlebar-button > .toolbarbutton-icon {
+  appearance: none !important; box-sizing: border-box !important;
+  width: 14px !important; height: 14px !important; padding: 2px !important; margin: 0 !important;
+  border: none !important; border-radius: 9999px !important; outline: none !important;
+  list-style-image: none !important;
+  -moz-context-properties: fill, stroke !important; fill: rgba(0, 0, 0, 0.65) !important;
+}
+.titlebar-buttonbox > .titlebar-close > .toolbarbutton-icon { background: #ff5f57 !important; }
+.titlebar-buttonbox > .titlebar-min > .toolbarbutton-icon { background: #febc2e !important; }
+.titlebar-buttonbox > .titlebar-max > .toolbarbutton-icon,
+.titlebar-buttonbox > .titlebar-restore > .toolbarbutton-icon { background: #28c840 !important; }
+.titlebar-buttonbox > .titlebar-button:active > .toolbarbutton-icon { filter: brightness(0.85); }
+:root:-moz-window-inactive .titlebar-buttonbox > .titlebar-button > .toolbarbutton-icon { opacity: 0.5; }
+/* crystalos:koniec */

@@ -1,0 +1,11 @@
+[Unit]
+Description=CrystalOS: nowy profil Firefoksa
+
+[Path]
+PathChanged=%h/.mozilla/firefox/profiles.ini
+PathChanged=%h/.config/mozilla/firefox/profiles.ini
+PathChanged=%h/.var/app/org.mozilla.firefox/.mozilla/firefox/profiles.ini
+PathChanged=%h/.var/app/org.mozilla.firefox/config/mozilla/firefox/profiles.ini
+
+[Install]
+WantedBy=paths.target

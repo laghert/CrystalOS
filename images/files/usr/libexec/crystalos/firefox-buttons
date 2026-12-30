@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Firefox rysuje przyciski okna sam i nie czyta gtk.css: styl trafia do userChrome.css profili.
+# Działa od następnego uruchomienia przeglądarki. Własnego stylu paska tytułu nie ruszamy.
+set -euo pipefail
+style=${CRYSTALOS_FIREFOX_CSS:-/usr/share/crystalos/firefox-buttons.css}
+begin='/* crystalos:przyciski */'
+end='/* crystalos:koniec */'
+pref=toolkit.legacyUserProfileCustomizations.stylesheets
+app=$HOME/.var/app/org.mozilla.firefox
+shopt -s nullglob
+for marker in "$HOME"/.mozilla/firefox/*/times.json "$HOME"/.config/mozilla/firefox/*/times.json \
+    "$app"/.mozilla/firefox/*/times.json "$app"/config/mozilla/firefox/*/times.json; do
+    profile=${marker%/times.json}
+    css=$profile/chrome/userChrome.css
+    own=
+    if [[ -e $css ]]; then
+        own=$(awk -v b="$begin" -v e="$end" '$0 == b { skip = 1 } !skip { print } $0 == e { skip = 0 }' "$css")
+    fi
+    [[ $own == *titlebar* ]] && continue
+    mkdir -p "$profile/chrome"
+    next=$({ [[ -z $own ]] || printf '%s\n\n' "$own"; cat "$style"; })
+    [[ -e $css && $next == "$(<"$css")" ]] || printf '%s\n' "$next" >"$css"
+    # Kto sam wyłączył własne style, ma to nadal wyłączone.
+    grep -qsF "$pref" "$profile/user.js" || printf 'user_pref("%s", true);\n' "$pref" >>"$profile/user.js"
+done
