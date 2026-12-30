@@ -118,6 +118,49 @@ fn online() -> bool {
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "full")
 }
 
+/// Sieć po zalogowaniu potrafi wstać chwilę później niż pulpit.
+fn wait_online() -> bool {
+    for _ in 0..15 {
+        if online() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    false
+}
+
+fn notify(title: &str, body: &str) {
+    let _ = std::process::Command::new("notify-send")
+        .args(["--app-name=CrystalOS", "--icon=folder-download", title, body])
+        .status();
+}
+
+/// Pobiera bez okna; `true`, gdy udało się wszystko.
+fn download_quietly(jobs: &[Job]) -> bool {
+    let names: Vec<&str> = jobs.iter().map(|j| j.title.as_str()).collect();
+    let names = names.join(", ");
+    notify("Pobieram wybrane programy", &names);
+    let mut all = true;
+    for job in jobs {
+        let ok = job.commands.iter().all(|c| {
+            std::process::Command::new(&c[0])
+                .args(&c[1..])
+                .status()
+                .is_ok_and(|s| s.success())
+        });
+        if ok {
+            let mut state = load_state();
+            state.done.push(job.id.clone());
+            save_state(&state);
+        }
+        all &= ok;
+    }
+    if all {
+        notify("Programy są gotowe", &names);
+    }
+    all
+}
+
 /// Czy jeszcze czekać na kreator pulpitu. Zapas czasu jest po to, żeby zdążył się otworzyć.
 fn keep_waiting(done: bool, running: bool, waited: Duration) -> bool {
     !done && (running || waited < Duration::from_secs(20))
@@ -169,7 +212,15 @@ fn main() -> gtk::glib::ExitCode {
     }
     if autostart {
         wait_for_desktop_setup();
+        // Wybór zapadł już w instalatorze, więc nie pytamy drugi raz: pobieramy po cichu.
+        // Okno pojawia się tylko, gdy nie ma sieci albo coś się nie udało.
+        if wait_online() && download_quietly(&pending) {
+            return gtk::glib::ExitCode::SUCCESS;
+        }
     }
+    // Po nieudanej próbie w tle w oknie zostaje tylko to, czego brakuje.
+    let done = load_state().done;
+    let pending: Vec<Job> = pending.into_iter().filter(|j| !done.contains(&j.id)).collect();
     let app = adw::Application::builder()
         .application_id("dev.crystalos.FirstBoot")
         .build();

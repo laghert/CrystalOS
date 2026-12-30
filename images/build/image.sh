@@ -45,6 +45,8 @@ systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.se
 if [[ $desktop == crystalde ]]; then
     sed -i 's|^Exec=.*|Exec=/usr/libexec/crystalos/session|' /usr/share/wayland-sessions/crystalde.desktop
     grep -qx 'Exec=/usr/libexec/crystalos/session' /usr/share/wayland-sessions/crystalde.desktop
+    # Zwykłe nazwy („Sklep”, „Pliki”) i hasła z Windowsa w wyszukiwarce.
+    /usr/libexec/crystalos/desktop-names /usr/share/applications
 fi
 # Znacznik udanego startu stawia greenboot; fedorowy robi to po swojemu i kończy się błędem.
 systemctl --global mask grub-boot-success.timer grub-boot-success.service
@@ -60,6 +62,14 @@ for unit in NetworkManager-wait-online.service fedora-atomic-desktop-appstream-c
     systemctl disable "$unit" 2>/dev/null || true
 done
 systemctl set-default graphical.target
+# Pliki .deb, .exe itd. otwiera sklep (polskie nazwy nadaje desktop-names).
+apps=/usr/share/applications
+if [[ -f $apps/lstore.desktop ]]; then
+    sed -i 's|^MimeType=.*|MimeType=application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/x-msi;application/vnd.microsoft.portable-executable;|' $apps/lstore.desktop
+    # Amethyst zostaje jako polecenie, ale w menu nie dubluje sklepu.
+    [[ ! -f $apps/dev.crystalde.Amethyst.desktop ]] || echo 'NoDisplay=true' >>$apps/dev.crystalde.Amethyst.desktop
+fi
+
 ldconfig
 glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true

@@ -6,6 +6,8 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/apps" "$T/rel"
 export CRYSTALOS_EXT=$T/extensions/crystalos-apps CRYSTALOS_APPS=$T/apps FAKE=$T PATH="$T/bin:$PATH"
+export CRYSTALOS_NAMES=$ROOT/images/files/usr/libexec/crystalos/desktop-names CRYSTALOS_OS_RELEASE=$T/os-release
+echo VARIANT_ID=crystalde >"$T/os-release"
 
 cat >"$T/bin/curl" <<'CURL'
 #!/usr/bin/bash
@@ -27,6 +29,11 @@ release() { # czas, commit lpm, commit LTerm
         read -r name commit <<<"$pair"
         rm -rf "$T/out" && mkdir -p "$T/out/usr/bin"
         echo "$commit" >"$T/out/usr/bin/$name"
+        if [[ $name == lpm ]]; then
+            mkdir -p "$T/out/usr/share/applications"
+            printf '[Desktop Entry]\nName=LStore\nKeywords=store\nExec=lstore\nActions=x;\n\n[Desktop Action x]\nName=X\n' \
+                >"$T/out/usr/share/applications/lstore.desktop"
+        fi
         tar -C "$T/out" -czf "$T/rel/$name-$commit.tar.gz" .
         echo "app $name $commit $(sha256sum "$T/rel/$name-$commit.tar.gz" | cut -d' ' -f1)" >>"$T/rel/manifest.txt"
     done
@@ -45,6 +52,14 @@ release 200 "$(sha c)" "$(sha b)"
 run >/dev/null
 has lpm || fail "brak nowego programu"
 ! has LTerm || fail "niezmieniony program w nakładce"
+entry=$CRYSTALOS_EXT/usr/share/applications/lstore.desktop
+grep -qx 'Name\[pl\]=Sklep' "$entry" || fail "aktualizacja programu zgubiła polską nazwę"
+grep -q '^Keywords=store;sklep;' "$entry" || fail "brak haseł wyszukiwarki"
+[[ $(grep -n '^Name\[pl\]=' "$entry" | cut -d: -f1) -lt $(grep -n '^\[Desktop Action' "$entry" | cut -d: -f1) ]] ||
+    fail "nazwa trafiła do sekcji akcji"
+before=$(<"$entry")
+"$CRYSTALOS_NAMES" "${entry%/*}"
+[[ $(<"$entry") == "$before" ]] || fail "drugie uruchomienie zmieniło wpis"
 
 release 300 "$(sha e)" "$(sha f)"
 echo podmiana >"$T/rel/LTerm-$(sha f).tar.gz"

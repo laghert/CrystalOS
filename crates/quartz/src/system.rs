@@ -94,12 +94,22 @@ pub struct Deployment {
     #[serde(default)]
     pub container_image_reference: String,
     #[serde(default)]
+    pub container_image_reference_digest: String,
+    #[serde(default)]
     pub requested_packages: Vec<String>,
     #[serde(default)]
     pub requested_local_packages: Vec<String>,
 }
 
 impl Deployment {
+    /// Obraz w rejestrze, z którego przychodzą aktualizacje; `None` dla obrazu lokalnego.
+    pub fn remote_image(&self) -> Option<&str> {
+        ["docker://", "ostree-unverified-registry:"]
+            .iter()
+            .find_map(|mark| self.container_image_reference.split_once(mark))
+            .map(|(_, image)| image)
+    }
+
     /// Nazwa obrazu bez przedrostków transportu.
     pub fn image(&self) -> &str {
         let r = &self.container_image_reference;
@@ -157,6 +167,81 @@ impl Status {
     pub fn previous(&self) -> Option<&Deployment> {
         self.deployments.iter().find(|d| !d.booted && !d.staged)
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SystemUpdate {
+    #[default]
+    Current,
+    Available,
+    /// Najnowsza wersja już raz nie wystartowała na tym komputerze.
+    Skipped,
+}
+
+/// Ta sama reguła co w `/usr/libexec/crystalos/upgrade`.
+pub fn compare(booted: &str, remote: &str, bad: &str) -> SystemUpdate {
+    if booted == remote {
+        SystemUpdate::Current
+    } else if bad.lines().any(|l| l == remote) {
+        SystemUpdate::Skipped
+    } else {
+        SystemUpdate::Available
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Check {
+    pub system: SystemUpdate,
+    /// Flatpaki, dla których czeka nowa wersja.
+    pub apps: usize,
+}
+
+fn output(program: &str, args: &[&str]) -> Option<String> {
+    // Limit czasu: bez sieci okno nie może sprawdzać w nieskończoność.
+    let out = std::process::Command::new("timeout")
+        .arg("40")
+        .arg(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// Czy obraz w rejestrze powstał przed uruchomionym (system z płyty, jeszcze nieopublikowany).
+fn older_than(url: &str, booted_at: u64) -> bool {
+    output("skopeo", &["inspect", "--format", "{{.Created}}", url])
+        .and_then(|created| {
+            let seconds = created.get(..19)?.to_string();
+            output("date", &["-u", "-d", &seconds, "+%s"])?.parse::<u64>().ok()
+        })
+        .is_some_and(|created| created < booted_at)
+}
+
+/// Sprawdza bez uprawnień roota i bez pobierania. `None`: nie udało się (zwykle brak sieci).
+pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
+    let system = match booted.and_then(|d| Some((d, d.remote_image()?))) {
+        Some((d, image)) => {
+            let url = format!("docker://{image}");
+            let remote = output("skopeo", &["inspect", "--format", "{{.Digest}}", &url])?;
+            match compare(&d.container_image_reference_digest, &remote, bad) {
+                SystemUpdate::Current => SystemUpdate::Current,
+                _ if older_than(&url, d.timestamp) => SystemUpdate::Current,
+                other => other,
+            }
+        }
+        None => SystemUpdate::Current,
+    };
+    let apps = output(
+        "flatpak",
+        &["remote-ls", "--updates", "--app", "--columns=application"],
+    )?;
+    Some(Check {
+        system,
+        apps: apps.lines().filter(|l| !l.is_empty()).count(),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,6 +380,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(layered.extra_packages(), ["htop", "vim"]);
+    }
+
+    #[test]
+    fn system_update_follows_the_upgrade_script() {
+        assert_eq!(compare("sha256:a", "sha256:a", ""), SystemUpdate::Current);
+        assert_eq!(
+            compare("sha256:a", "sha256:b", "sha256:c\n"),
+            SystemUpdate::Available
+        );
+        assert_eq!(
+            compare("sha256:a", "sha256:b", "sha256:b\n"),
+            SystemUpdate::Skipped
+        );
+        let s = Status::parse(STATUS).unwrap();
+        assert_eq!(
+            s.booted().unwrap().remote_image(),
+            Some("ghcr.io/laghert/crystalos:crystalde")
+        );
+        assert_eq!(Deployment::default().remote_image(), None);
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! Czyta konfigurację JSON ze stdin i wypisuje postęp jako linie JSON.
 //! Bez `--execute` niczego nie zmienia („na sucho”).
 
+mod files;
+
 use crystalos_core::catalog::Catalog;
 use crystalos_core::config::{Disk, InstallConfig};
 use crystalos_core::plan::{self, Action};
@@ -37,9 +39,16 @@ fn real_main() -> Result<(), String> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--execute" => execute = true,
+            // Tylko czyta: co da się przenieść z innych systemów na tym komputerze.
+            "--scan" => {
+                require_root()?;
+                let found = files::scan()?;
+                emit(serde_json::json!({ "type": "scan", "scan": found }));
+                return Ok(());
+            }
             "--source-image" => source_image = Some(args.next().ok_or("--source-image wymaga wartości")?),
             "--help" => {
-                println!("Użycie: crystal-install-backend [--execute] [--source-image REF] < config.json");
+                println!("Użycie: crystal-install-backend [--execute] [--source-image REF] < config.json\n       crystal-install-backend --scan");
                 return Ok(());
             }
             other => return Err(format!("nieznana opcja: {other}")),
@@ -48,6 +57,7 @@ fn real_main() -> Result<(), String> {
     let mut json = String::new();
     std::io::stdin().read_to_string(&mut json).map_err(|e| e.to_string())?;
     let cfg: InstallConfig = serde_json::from_str(&json).map_err(|e| format!("błędna konfiguracja: {e}"))?;
+    let source_image = source_image.or_else(|| embedded_image(Path::new(EMBEDDED), &cfg.image_tag()));
     let steps = plan::build(&Catalog::builtin(), &cfg, &plan::Options { source_image })?;
 
     if execute {
@@ -71,7 +81,13 @@ fn real_main() -> Result<(), String> {
                 let expected = estimate_image_mb(&cfg);
                 Progress::watch(step.title.clone(), expected, (f64::from(done), f64::from(step.weight), f64::from(total)))
             });
-            if execute && let Err(e) = run_action(action, &cfg, &mut vars) {
+            let mut progress = |part: f64| {
+                emit(serde_json::json!({
+                    "type": "step", "title": step.title,
+                    "fraction": (f64::from(done) + f64::from(step.weight) * part) / f64::from(total),
+                }));
+            };
+            if execute && let Err(e) = run_action(action, &cfg, &mut vars, &mut progress) {
                 cleanup();
                 return Err(e);
             }
@@ -82,9 +98,23 @@ fn real_main() -> Result<(), String> {
     Ok(())
 }
 
+/// Katalog OCI z obrazami systemu na płycie, jeśli ISO je ze sobą niesie.
+const EMBEDDED: &str = "/usr/share/crystalos/system";
+
+/// Obraz z płyty dla tego wariantu; `None`: trzeba go pobrać z rejestru.
+fn embedded_image(dir: &Path, tag: &str) -> Option<String> {
+    let index: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("index.json")).ok()?).ok()?;
+    let found = index["manifests"]
+        .as_array()?
+        .iter()
+        .any(|m| m["annotations"]["org.opencontainers.image.ref.name"] == tag);
+    found.then(|| format!("oci:{}:{tag}", dir.display()))
+}
+
 /// Pobranie obrazu i `bootc install`: oba zapisują na dysk mniej więcej cały system.
 fn fills_disk(a: &Action) -> bool {
     matches!(a, Action::Run { argv, .. } if argv.first().is_some_and(|c| c == "podman") && argv.get(1).is_some_and(|c| c == "pull" || c == "run"))
+        || matches!(a, Action::Run { argv, .. } if argv.first().is_some_and(|c| c == "skopeo"))
 }
 
 /// Rozmiar rozpakowanego obrazu bez aplikacji, które pobierają się dopiero po instalacji.
@@ -181,6 +211,16 @@ fn preflight(cfg: &InstallConfig) -> Result<(), String> {
              „BIOS boot” (1 MB) albo wybierz automatyczny podział"
                 .into(),
         );
+    }
+    if let Some(transfer) = &cfg.transfer {
+        files::check(transfer)?;
+        if let Disk::Auto { device, swap_gb, .. } = &cfg.disk {
+            let have: u64 = lsblk(&["-bdno", "SIZE", device])?.trim().parse::<u64>().unwrap_or(0) >> 20;
+            let need = crystalos_core::size::estimate(&Catalog::builtin(), cfg).required_disk_mb(*swap_gb) + transfer.megabytes();
+            if have < need {
+                return Err(format!("na dysku {device} nie zmieszczą się system i Twoje pliki ({need} MB)"));
+            }
+        }
     }
     Ok(())
 }
@@ -279,7 +319,7 @@ fn command(argv: &[String], stdin: Option<&str>) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{} zakończył się błędem ({status}): {last}", argv[0])) }
 }
 
-fn run_action(a: &Action, cfg: &InstallConfig, vars: &mut HashMap<&'static str, String>) -> Result<(), String> {
+fn run_action(a: &Action, cfg: &InstallConfig, vars: &mut HashMap<&'static str, String>, progress: &mut dyn FnMut(f64)) -> Result<(), String> {
     let mut x = |s: &str| expand(s, vars, cfg);
     let io = |p: &str, e: std::io::Error| format!("{p}: {e}");
     match a {
@@ -351,5 +391,7 @@ fn run_action(a: &Action, cfg: &InstallConfig, vars: &mut HashMap<&'static str, 
             }
             Ok(())
         }
+        Action::Stash { transfer } => files::stash(transfer, progress),
+        Action::Restore { transfer, disk, home, locale } => files::restore(transfer, disk, home, locale, progress),
     }
 }

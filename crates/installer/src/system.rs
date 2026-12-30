@@ -56,7 +56,7 @@ pub fn example_disks() -> Vec<Device> {
 }
 
 fn mounted(v: &Value) -> bool {
-    v["mountpoints"].as_array().is_some_and(|m| m.iter().any(|p| p.is_string()))
+    v["mountpoints"].as_array().is_some_and(|m| m.iter().filter_map(Value::as_str).any(|p| !p.starts_with("/run/crystalos-files/")))
         || v["children"].as_array().is_some_and(|c| c.iter().any(mounted))
 }
 

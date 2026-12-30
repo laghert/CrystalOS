@@ -3,3 +3,4 @@
 *.iso
 *.qcow2
 /crates/installer/target/
+__pycache__/

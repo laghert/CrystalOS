@@ -1,0 +1,122 @@
+<meta charset="utf-8"><style>
+body{margin:0;background:#101217;color:#f2f3f7;font-family:Inter,system-ui,sans-serif}
+button{font-family:inherit;cursor:pointer}
+</style>
+<div style="width:1280px;height:800px;box-sizing:border-box;overflow:hidden;background:#101217;color:#f2f3f7;font-family:Inter,system-ui,sans-serif;padding:12px;display:flex;gap:12px">
+  <!-- Pasek boczny z aktywnym szukaniem -->
+  <div style="width:232px;flex:none;box-sizing:border-box;border-radius:26px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);padding:20px 12px;display:flex;flex-direction:column;gap:4px">
+    <div style="font-size:18px;font-weight:800;padding:0 8px 14px">LStore</div>
+    <div style="height:44px;flex:none;box-sizing:border-box;border-radius:999px;background:rgba(53,132,228,0.16);border:1.5px solid #3584e4;display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#f2f3f7;font-size:14px;font-weight:600;margin-bottom:14px"><span>blender</span><span style="color:#a9adba;font-size:13px">✕</span></div>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Odkrywaj</button>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Twórczość</button>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Praca</button>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Gry</button>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Narzędzia</button>
+    <button style="margin-top:18px;height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Zainstalowane</button>
+    <button style="height:44px;flex:none;border:none;border-radius:999px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:500;color:#c9ccd6;background:transparent">Aktualizacje<span style="font-size:12px;font-weight:700;background:rgba(255,255,255,0.16);color:#fff;border-radius:999px;padding:1px 8px">3</span></button>
+  </div>
+
+  <!-- Wyniki wyszukiwania -->
+  <div style="flex:1;min-width:0;box-sizing:border-box;padding:12px 24px;display:flex;flex-direction:column;gap:20px">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+      <div>
+        <h1 style="margin:0;font-size:34px;font-weight:800;letter-spacing:-0.02em">Wyniki dla „blender”</h1>
+        <div style="font-size:14px;color:#a9adba;margin-top:4px">2 aplikacje Flatpak · 4 pakiety z innych źródeł</div>
+      </div>
+    </div>
+
+    <!-- Filtry źródła -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:none;font-size:13px;font-weight:700;color:#0e1015;background:#fff">Wszystkie</button>
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.09);font-size:13px;font-weight:600;color:#c9ccd6;background:rgba(255,255,255,0.06)">Flathub</button>
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.09);font-size:13px;font-weight:600;color:#c9ccd6;background:rgba(255,255,255,0.06)">System</button>
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.09);font-size:13px;font-weight:600;color:#c9ccd6;background:rgba(255,255,255,0.06)">Pacman</button>
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.09);font-size:13px;font-weight:600;color:#c9ccd6;background:rgba(255,255,255,0.06)">AUR</button>
+      <button style="height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.09);font-size:13px;font-weight:600;color:#c9ccd6;background:rgba(255,255,255,0.06)">Snap</button>
+    </div>
+
+    <!-- Najlepsze dopasowania (Flatpak) -->
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h2 style="margin:0;font-size:20px">Aplikacje</h2>
+      <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);border-radius:26px;padding:6px 20px">
+        <div style="display:flex;align-items:center;gap:14px;height:78px;border-bottom:1px solid rgba(255,255,255,0.09)">
+          <div style="width:48px;height:48px;flex:none;border-radius:12px;background:#b85a12;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px">B</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:16px">Blender</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(53,132,228,0.18);color:#8ec5ff">Flathub</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">Modele, rzeźbienie, tekstury i animacje 3D · 4.3.2</div>
+          </div>
+          <button style="height:40px;padding:0 24px;border-radius:999px;border:none;font-size:14px;font-weight:700;color:#fff;background:#3584e4">Pobierz</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;height:78px">
+          <div style="width:48px;height:48px;flex:none;border-radius:12px;background:#2f6b4f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px">B</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:16px">Blender Benchmark</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(53,132,228,0.18);color:#8ec5ff">Flathub</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">Test wydajności renderowania Cycles · 3.1.0</div>
+          </div>
+          <button style="height:40px;padding:0 24px;border-radius:999px;border:none;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,0.12)">Pobierz</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pakiety spoza Flatpaka -->
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:baseline;justify-content:space-between">
+        <h2 style="margin:0;font-size:20px">Pakiety z innych źródeł</h2>
+        <span style="font-size:13px;color:#a9adba">Przez lpm · kliknij, aby zobaczyć szczegóły i warianty</span>
+      </div>
+      <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);border-radius:26px;padding:6px 20px">
+        <div style="display:flex;align-items:center;gap:14px;height:72px;border-bottom:1px solid rgba(255,255,255,0.09)">
+          <div style="width:44px;height:44px;flex:none;border-radius:12px;background:#5c4033;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px">B</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:15px">blender</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(245,166,35,0.18);color:#ffd180">pacman</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(167,139,250,0.18);color:#d8ccff">snap</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">W pełni otwarty pakiet do tworzenia grafiki 3D · 17:4.3.2-1</div>
+          </div>
+          <button style="height:38px;padding:0 20px;border-radius:999px;border:none;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,0.12)">Szczegóły</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;height:72px;border-bottom:1px solid rgba(255,255,255,0.09)">
+          <div style="width:44px;height:44px;flex:none;border-radius:12px;background:#3b4252;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px">B</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:15px">blender-git</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.18);color:#9be2ff">AUR</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">Wersja rozwojowa prosto z repozytorium projektu</div>
+          </div>
+          <button style="height:38px;padding:0 20px;border-radius:999px;border:none;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,0.12)">Szczegóły</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;height:72px;border-bottom:1px solid rgba(255,255,255,0.09)">
+          <div style="width:44px;height:44px;flex:none;border-radius:12px;background:#2f4f4f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px">B</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:15px">blender-plugin-luxcorerender</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.18);color:#9be2ff">AUR</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">Wtyczka silnika renderującego LuxCore do Blendera</div>
+          </div>
+          <button style="height:38px;padding:0 20px;border-radius:999px;border:none;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,0.12)">Szczegóły</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;height:72px">
+          <div style="width:44px;height:44px;flex:none;border-radius:12px;background:#4a3f5c;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px">L</div>
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-weight:700;font-size:15px">luxcorerender</span>
+              <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(74,222,128,0.18);color:#9ff5be">system</span>
+            </div>
+            <div style="font-size:13px;color:#a9adba;margin-top:2px">Biblioteki renderowania fizycznego światła</div>
+          </div>
+          <span style="font-size:13px;font-weight:600;color:#7ee2a8;margin-right:8px">Zainstalowany</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

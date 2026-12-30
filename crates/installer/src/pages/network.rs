@@ -1,6 +1,7 @@
 //! Sieć: stan połączenia i lista Wi-Fi.
 
 use super::*;
+use crate::dialog::{self, Answer};
 
 type Reload = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
@@ -143,15 +144,10 @@ fn clear(list: &gtk::Box) {
 
 fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status: &gtk::Label, problem: &gtk::Label, reload: Option<Rc<dyn Fn()>>) {
     let password = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).visible(secured).build();
-    let dialog = adw::AlertDialog::new(Some(tr("Połączyć z siecią?")), Some(ssid));
-    dialog.set_extra_child(Some(&password));
-    dialog.add_responses(&[("no", tr("Anuluj")), ("yes", tr("Połącz"))]);
-    dialog.set_default_response(Some("yes"));
-    if secured {
-        dialog.set_focus(Some(&password));
-    }
+    let shown = ssid.to_string();
     let (ssid, status, problem) = (ssid.to_string(), status.clone(), problem.clone());
-    dialog.connect_response(Some("yes"), move |_, _| {
+    let entered = password.clone();
+    let connect = move || {
         problem.set_visible(false);
         status.set_label(tr("Łączenie…"));
         let mut argv: Vec<String> = ["nmcli", "--wait", "30"].map(String::from).to_vec();
@@ -161,7 +157,7 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
         argv.extend(["device", "wifi", "connect"].map(String::from));
         argv.push(ssid.clone());
         // Hasło idzie przez stdin, żeby nie było widać go na liście procesów.
-        let stdin = secured.then(|| format!("{}\n", password.text()));
+        let stdin = secured.then(|| format!("{}\n", entered.text()));
         let rx = spawn(&argv, stdin, &Cancel::default());
         let (problem, reload, ssid) = (problem.clone(), reload.clone(), ssid.clone());
         gtk::glib::spawn_future_local(async move {
@@ -188,8 +184,14 @@ fn connect_dialog(parent: &gtk::ToggleButton, ssid: &str, secured: bool, status:
                 }
             }
         });
-    });
-    dialog.present(Some(parent));
+    };
+    let answers = vec![
+        Answer { label: tr("Anuluj").into(), class: "", run: Box::new(|| {}) },
+        Answer { label: tr("Połącz").into(), class: "go", run: Box::new(connect) },
+    ];
+    let focus = secured.then(|| password.upcast_ref::<gtk::Widget>());
+    let title = tr("Połączyć z siecią?");
+    dialog::ask(parent, title, &shown, Some(password.upcast_ref()), focus, answers);
 }
 
 /// Sieć, która nie rozgłasza nazwy: trzeba ją wpisać. `device wifi connect … hidden yes` szuka jej
@@ -200,14 +202,11 @@ fn hidden_dialog(parent: &gtk::Button, status: &gtk::Label, problem: &gtk::Label
     let fields = column(8);
     fields.append(&name);
     fields.append(&password);
-    let dialog = adw::AlertDialog::new(Some(tr("Ukryta sieć")), None);
-    dialog.set_extra_child(Some(&fields));
-    dialog.add_responses(&[("no", tr("Anuluj")), ("yes", tr("Połącz"))]);
-    dialog.set_default_response(Some("yes"));
-    dialog.set_focus(Some(&name));
+    let secret = password.clone();
     let (status, problem) = (status.clone(), problem.clone());
-    dialog.connect_response(Some("yes"), move |_, _| {
-        let (ssid, password) = (name.text().to_string(), password.text().to_string());
+    let entry = name.clone();
+    let connect = move || {
+        let (ssid, password) = (entry.text().to_string(), secret.text().to_string());
         if ssid.is_empty() {
             return;
         }
@@ -233,8 +232,12 @@ fn hidden_dialog(parent: &gtk::Button, status: &gtk::Label, problem: &gtk::Label
             }
             reload();
         });
-    });
-    dialog.present(Some(parent));
+    };
+    let answers = vec![
+        Answer { label: tr("Anuluj").into(), class: "", run: Box::new(|| {}) },
+        Answer { label: tr("Połącz").into(), class: "go", run: Box::new(connect) },
+    ];
+    dialog::ask(parent, tr("Ukryta sieć"), "", Some(fields.upcast_ref()), Some(name.upcast_ref()), answers);
 }
 
 fn hidden_profile(uuid: &str, ssid: &str, key_mgmt: Option<&str>) -> Vec<String> {

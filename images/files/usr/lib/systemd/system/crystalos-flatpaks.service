@@ -2,7 +2,7 @@
 Description=CrystalOS: pobranie domyślnych programów
 After=network-online.target
 Wants=network-online.target
-ConditionPathExists=!/var/lib/crystalos/flatpaks-done
+ConditionPathExists=!/var/lib/crystalos/flatpaks-done-2
 StartLimitIntervalSec=0
 
 [Service]

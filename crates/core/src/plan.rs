@@ -3,6 +3,7 @@
 
 use crate::catalog::Catalog;
 use crate::config::{Disk, InstallConfig};
+use crate::migrate::{self, Transfer};
 
 pub const TARGET: &str = "/run/crystalos/target";
 pub const HOME: &str = "/run/crystalos/home";
@@ -26,6 +27,10 @@ pub enum Action {
     PreferShell { root: String, user: String, shell: String },
     /// Kopiuje profile Wi-Fi z instalatora do nowego systemu.
     CopyNetworks { to: String },
+    /// Przed kasowaniem: kopia plików z kasowanych partycji na dysk USB, sprawdzona bajt po bajcie.
+    Stash { transfer: Box<Transfer> },
+    /// Przenosi pliki do katalogu domowego: z dysku USB albo prosto z partycji, które zostały.
+    Restore { transfer: Box<Transfer>, disk: Box<Disk>, home: String, locale: String },
 }
 
 #[derive(Clone)]
@@ -66,8 +71,21 @@ pub struct Options {
 
 pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<Vec<Step>, String> {
     cfg.validate(catalog)?;
-    let image = opts.source_image.clone().unwrap_or_else(|| cfg.image_ref());
+    // Obraz z płyty („oci:…”) trafia do magazynu pod tą samą nazwą co z rejestru, więc dalsza
+    // instalacja i późniejsze aktualizacje wyglądają tak samo.
+    let embedded = opts.source_image.as_deref().filter(|s| s.starts_with("oci:"));
+    let image = match embedded {
+        Some(_) => cfg.image_ref(),
+        None => opts.source_image.clone().unwrap_or_else(|| cfg.image_ref()),
+    };
     let mut steps = Vec::new();
+
+    // --- Kopia plików, zanim cokolwiek zostanie skasowane ---
+    let transfer = cfg.transfer.as_ref().filter(|t| !t.items.is_empty());
+    if let Some(t) = transfer.filter(|t| t.stashed(&cfg.disk).next().is_some()) {
+        let only = Transfer { items: t.stashed(&cfg.disk).cloned().collect(), stash: t.stash.clone() };
+        steps.push(Step { title: "Kopia Twoich plików na dysk USB".into(), weight: 30, actions: vec![Action::Stash { transfer: Box::new(only) }] });
+    }
 
     // --- Partycje ---
     let mut prep = Vec::new();
@@ -158,7 +176,10 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     steps.push(Step {
         title: format!("Pobieranie systemu ({})", cfg.image_tag()),
         weight: 55,
-        actions: vec![run(&["podman", "pull", &image])],
+        actions: vec![match embedded {
+            Some(source) => run(&["skopeo", "copy", source, &format!("containers-storage:{image}")]),
+            None => run(&["podman", "pull", &image]),
+        }],
     });
 
     let mut install: Vec<String> = [
@@ -298,15 +319,33 @@ pub fn build(catalog: &Catalog, cfg: &InstallConfig, opts: &Options) -> Result<V
     steps.push(Step { title: "Konfigurowanie konta i ustawień".into(), weight: 7, actions: conf });
 
     // --- Sprzątanie ---
-    let mut clean = vec![
+    let mut free = vec![
         run(&["umount", "/var/tmp"]),
         run(&["umount", "--recursive", STORAGE]),
         run(&["btrfs", "subvolume", "delete", "--recursive", &format!("{TOP}/scratch")]),
+    ];
+    // Pliki dopiero teraz, gdy pobrany obraz nie zajmuje już miejsca na dysku.
+    if let Some(t) = transfer {
+        free.push(run(&["btrfs", "subvolume", "sync", TOP]));
+        steps.push(Step { title: "Zwalnianie miejsca".into(), weight: 1, actions: std::mem::take(&mut free) });
+        steps.push(Step {
+            title: "Przenoszenie Twoich plików".into(),
+            weight: 30,
+            actions: vec![
+                Action::Restore { transfer: Box::new(t.clone()), disk: Box::new(cfg.disk.clone()), home: user_home.clone(), locale: cfg.locale.clone() },
+                run(&["chown", "-R", "1000:1000", &user_home]),
+                run(&["chcon", "-R", "-t", "user_home_t", &user_home]),
+                run(&["chcon", "-t", "user_home_dir_t", &user_home]),
+            ],
+        });
+    }
+    let mut clean = free;
+    clean.extend([
         run(&["sync"]),
         run(&["umount", "--recursive", HOME]),
         run(&["umount", "--recursive", TARGET]),
         run(&["umount", TOP]),
-    ];
+    ]);
     if cfg.disk.passphrase().is_some() {
         clean.push(run(&["cryptsetup", "close", "cryptroot"]));
     }
@@ -341,6 +380,16 @@ pub fn describe(a: &Action) -> String {
         Action::SetPassword { user, .. } => format!("hasło użytkownika {user} (ukryte)"),
         Action::PreferShell { user, shell, .. } => format!("powłoka {shell} dla {user}, jeśli jest w obrazie"),
         Action::CopyNetworks { to } => format!("kopia profili sieci do {to}"),
+        Action::Stash { transfer } => format!(
+            "kopia {} MB plików na {}",
+            transfer.megabytes(),
+            transfer.stash.as_ref().map_or("?", |s| s.partition.as_str())
+        ),
+        Action::Restore { transfer, home, locale, .. } => format!(
+            "przeniesienie {} MB plików do {home} ({} i inne)",
+            transfer.megabytes(),
+            migrate::folder(migrate::Kind::Documents, locale)
+        ),
     }
 }
 
@@ -413,6 +462,26 @@ mod tests {
     }
 
     #[test]
+    fn files_are_saved_before_wiping_and_restored_after() {
+        use crate::migrate::{Item, Kind, Target};
+        let item = |partition: &str, disk: &str| Item {
+            kind: Kind::Documents, name: "Ola".into(), sub: String::new(), partition: partition.into(), disk: disk.into(),
+            fs: "ntfs".into(), paths: vec![], exclude: vec![], files: 1, bytes: 1, largest: 1, cloud: 0,
+        };
+        let mut cfg = sample();
+        cfg.transfer = Some(Transfer {
+            items: vec![item("/dev/vda3", "/dev/vda"), item("/dev/vdb1", "/dev/vdb")],
+            stash: Some(Target { partition: "/dev/sdc1".into(), disk: "/dev/sdc".into(), fs: "exfat".into(), label: String::new(), free_mb: 100, usb: true }),
+        });
+        let t = text(&cfg);
+        let (stash, wipe, restore) = (t.find("plików na /dev/sdc1").unwrap(), t.find("wipefs").unwrap(), t.find("przeniesienie").unwrap());
+        assert!(stash < wipe && wipe < restore);
+        assert!(t.find("subvolume delete").unwrap() < restore);
+        cfg.transfer.as_mut().unwrap().items.remove(0);
+        assert!(!text(&cfg).contains("plików na /dev/sdc1"), "drugi dysk zostaje, więc bez kopii na USB");
+    }
+
+    #[test]
     fn manual_plan_never_repartitions() {
         let mut cfg = sample();
         cfg.disk = Disk::Manual {
@@ -429,5 +498,14 @@ mod tests {
         assert!(!t.contains("mkfs.vfat"), "istniejące EFI zostaje (dual boot)");
         assert!(!t.contains("mkfs.ext4 -F /dev/sda7"));
         assert!(t.contains("{home_uuid}:/var/home:ext4"));
+    }
+
+    #[test]
+    fn embedded_image_is_copied_under_the_registry_name() {
+        let cfg = sample();
+        let opts = Options { source_image: Some("oci:/usr/share/crystalos/system:crystalde".into()) };
+        let all: String = build(&Catalog::builtin(), &cfg, &opts).unwrap().iter().flat_map(|s| &s.actions).map(describe).collect::<Vec<_>>().join("\n");
+        assert!(all.contains(&format!("skopeo copy oci:/usr/share/crystalos/system:crystalde containers-storage:{}", cfg.image_ref())));
+        assert!(!all.contains("podman pull"));
     }
 }

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CrystalOS – makieta instalatora</title>
+<style>
+/*__FONTY__*/
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#07060c;color:#eee;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px}
+#tools{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;align-items:center;font:12px system-ui;color:#888}
+#tools button{background:#1b1826;color:#ccc;border:1px solid #332d47;border-radius:6px;padding:4px 9px;cursor:pointer;font:inherit}
+#tools button.on{background:#6a3fc0;color:#fff}
+#win{width:1100px;max-width:100%;height:700px;position:relative;overflow:hidden}
+#win>*{height:100%}
+button{font:inherit;cursor:pointer}
+.row{display:flex;align-items:center;gap:12px;padding:9px 0}
+.row>span{flex:1}.row small{display:block;opacity:.65;font-size:.85em}
+.field{width:100%;padding:9px 11px;font:inherit;margin:4px 0;outline:0}
+input[type=checkbox]{appearance:none;width:20px;height:20px;cursor:pointer;display:grid;place-items:center;flex:none}
+.dd{position:relative;width:200px;flex:none}
+.dd>button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:8px 12px}
+.dd ul{list-style:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:9;display:none;max-height:190px;overflow:auto}
+.dd.open ul{display:block}.dd li{padding:7px 12px;cursor:pointer}
+canvas.aksel{width:320px;height:320px;cursor:pointer}
+.bubble{min-height:42px;max-width:280px;text-align:center;padding:9px 15px;font-weight:600}
+.bar{height:14px;overflow:hidden}.bar i{display:block;height:100%;width:0}
+h1{line-height:1.2}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.tile{padding:12px;cursor:pointer}
+.sw{display:flex;gap:9px}.sw b{width:30px;height:30px;border-radius:50%;cursor:pointer;border:3px solid transparent}.sw b.on{border-color:currentColor}
+/* gry */
+#game{position:relative}
+.chess{display:grid;grid-template-columns:repeat(8,44px);width:max-content;border:6px solid #3b2b63;border-radius:6px;box-shadow:0 8px 24px #0006}
+.chess b{width:44px;height:44px;display:grid;place-items:center;background:#eadcff;cursor:pointer;position:relative}
+.chess b.d{background:#8b6cc9}.chess b.sel{background:#ffd35c}.chess b.last{box-shadow:inset 0 0 0 4px #ffd35c99}
+.chess b.to::after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:#2e246899}
+.chess svg{width:40px;height:40px;pointer-events:none}
+.gamebar{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:.9em}
+.mines{display:grid;grid-template-columns:repeat(9,32px);width:max-content;gap:1px;background:#808080;border:3px inset #ddd}
+.mines b{width:32px;height:32px;display:grid;place-items:center;background:#c0c0c0;border:3px outset #eee;cursor:pointer;font-size:15px;color:#000}
+.mines b.o{border:1px solid #9a9a9a;cursor:default}
+#catch{display:block;border-radius:10px;cursor:none;background:linear-gradient(#1b3a7a,#0a1230)}
+
+/* ================= domyślny ================= */
+body.def{font-family:CrystalSans,system-ui,sans-serif}
+.def .shell{display:grid;grid-template-rows:auto 1fr auto;background:radial-gradient(120% 90% at 85% 0,#3a2470,#141126 55%,#0e0c18);border:1px solid #3a3360;border-radius:18px}
+.def header{display:flex;align-items:center;gap:14px;padding:16px 26px}
+.def header img{height:32px}
+.def .dots{margin:auto;display:flex;gap:7px}.def .dots i{width:8px;height:8px;border-radius:9px;background:#3f3864;transition:.3s}.def .dots i.on{width:28px;background:linear-gradient(90deg,#f257cf,#8e3fc4)}.def .dots i.done{background:#8e3fc4}
+.def .mid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;padding:4px 34px;min-height:0}
+.def .content{overflow:auto;padding:4px}
+.def h1{font-size:28px;margin-bottom:4px}.def .lead{color:#b9b2d4;margin-bottom:16px}
+.def .side{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.def footer{display:flex;justify-content:space-between;padding:16px 30px}
+.def .btn{background:#ffffff14;color:#fff;border:1px solid #ffffff1c;border-radius:999px;padding:10px 24px;font-weight:600}
+.def .btn:hover{background:#ffffff22}.def .btn.p{background:linear-gradient(90deg,#f257cf,#8e3fc4);border:0}
+.def .card{background:#ffffff0c;border:1px solid #ffffff16;border-radius:16px;padding:4px 16px;margin-bottom:12px}
+.def .card .row+.row{border-top:1px solid #ffffff12}
+.def .field{background:#0d0b18;color:#fff;border:1px solid #453d6b;border-radius:11px}.def .field:focus{border-color:#f257cf;box-shadow:0 0 0 3px #f257cf33}
+.def input[type=checkbox]{border:2px solid #5d5390;border-radius:6px}.def input[type=checkbox]:checked{background:linear-gradient(135deg,#f257cf,#8e3fc4);border:0}.def input[type=checkbox]:checked::after{content:"✓";color:#fff;font-weight:800}
+.def .dd>button{background:#1c1832;color:#fff;border:1px solid #453d6b;border-radius:11px}.def .dd>button::after{content:"▾";color:#f257cf}
+.def .dd ul{background:#1c1832;border:1px solid #453d6b;border-radius:12px;padding:5px;box-shadow:0 14px 30px #000a}.def .dd li{border-radius:8px}.def .dd li:hover{background:#f257cf2e}
+.def .bubble{background:#fff;color:#2e2468;border-radius:18px}
+.def .bar{background:#ffffff14;border-radius:9px}.def .bar i{background:linear-gradient(90deg,#8e3fc4,#f257cf)}
+.def .tile{border:2px solid #ffffff1a;border-radius:14px}.def .tile.on{border-color:#f257cf;background:#f257cf1c}
+
+/* ================= lata 90. ================= */
+body.w9{font-family:CrystalPixel,monospace;-webkit-font-smoothing:none}
+.w9 .shell{display:grid;grid-template-rows:58px 1fr;background:#000;color:#000;font-size:16px}
+.w9 .top{display:flex;align-items:center;justify-content:center;gap:12px;background:#000;color:#fff;font-size:32px}
+.w9 .top img{height:36px}.w9 .top b{font-weight:400}
+.w9 .body{display:grid;grid-template-columns:250px 1fr;min-height:0}
+.w9 .side{background:#000;color:#fff;display:flex;flex-direction:column;padding:8px 12px;min-height:0}
+.w9 .steps{list-style:none}
+.w9 .steps li{display:flex;gap:10px;align-items:center;padding:6px 0;line-height:1.1}
+.w9 .steps i{width:18px;height:18px;border:2px inset #ddd;background:#fff;color:#000;display:grid;place-items:center;font-style:normal;flex:none}
+.w9 .steps li.done i::after{content:"";width:5px;height:10px;border:solid #000;border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg)}
+.w9 .steps li.on{color:#ffff55}.w9 .steps li.on i{background:#ffff55}
+.w9 .side hr{border:0;border-top:2px solid #fff;margin:6px 0}
+.w9 .low{margin-top:auto;display:flex;flex-direction:column;align-items:center}
+.w9 .low canvas.aksel{width:200px;height:200px;image-rendering:pixelated}
+.w9 .low img{width:226px;margin-top:2px}
+.w9 .desk{position:relative;background-color:#0000a8;background-image:repeating-conic-gradient(#0000c4 0 25%,#000084 0 50%);background-size:8px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0;padding:14px}
+.w9 .dlg{width:680px;max-width:100%;max-height:100%;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;box-shadow:inset 1px 1px #fff,inset -1px -1px #808080,6px 6px 0 #0006;padding:3px;display:flex;flex-direction:column;min-height:420px}
+.w9 .cap{background:#000080;color:#fff;text-align:center;padding:4px;font-size:16px}
+.w9 .mid{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:14px;overflow:auto;flex:1}
+.w9 .icon{width:48px;height:48px;image-rendering:pixelated}
+.w9 h1{font-size:16px;font-weight:400;margin-bottom:12px}.w9 .lead{margin-bottom:12px}
+.w9 footer{display:flex;gap:8px;justify-content:flex-end;padding:8px 14px 12px}
+.w9 .btn{background:#c0c0c0;color:#000;border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:inset -1px -1px #808080;padding:5px 18px;min-width:96px}
+.w9 .btn:active{border-color:#000 #fff #fff #000}.w9 .btn.p{outline:1px solid #000}.w9 .btn:disabled{color:#808080;text-shadow:1px 1px #fff}
+.w9 .card{border:2px groove #fff;padding:2px 10px;margin-bottom:10px}
+.w9 .field{background:#fff;border:2px inset #ddd}
+.w9 input[type=checkbox]{background:#fff;border:2px inset #ddd}.w9 input[type=checkbox]:checked::after{content:"";width:5px;height:10px;border:solid #000;border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg)}
+.w9 .dd>button{background:#fff;border:2px inset #ddd;padding:4px 4px 4px 8px}.w9 .dd>button::after{content:"▼";background:#c0c0c0;border:2px outset #fff;padding:0 3px;font-size:11px}
+.w9 .dd ul{background:#fff;border:1px solid #000}.w9 .dd li{padding:3px 8px}.w9 .dd li:hover{background:#000080;color:#fff}
+.w9 .bubble{background:#ffffe1;border:1px solid #000;color:#000;font-weight:400;max-width:230px;min-height:0;padding:5px 9px;font-size:16px}
+.w9 .bar{background:#fff;border:2px inset #ddd;height:24px;padding:2px}.w9 .bar i{background:repeating-linear-gradient(90deg,#000080 0 10px,transparent 10px 12px)}
+.w9 .tile{border:2px outset #fff}.w9 .tile.on{border-style:inset;background:#fff}
+.w9 .chess{border:3px inset #ddd;border-radius:0}.w9 #catch{border-radius:0}
+
+/* ================= wczesne lata 2000 ================= */
+body.xp{font-family:CrystalXP,system-ui,sans-serif}
+.xp .shell{display:grid;grid-template-rows:64px 1fr 66px;background:#5a7edc;color:#fff;font-size:14px}
+.xp .top{background:linear-gradient(#00309c,#0a3ca8);border-bottom:3px solid #f6a35c;display:flex;align-items:center;padding:0 16px}
+.xp .top img{height:38px;filter:drop-shadow(2px 2px 2px #0009)}
+.xp .body{display:grid;grid-template-columns:230px 1fr;min-height:0}
+.xp .side{padding:22px 20px;background:linear-gradient(90deg,#7a9ae8,#6b8ee4);display:flex;flex-direction:column;gap:6px}
+.xp .steps{list-style:none}
+.xp .steps li{display:flex;gap:11px;align-items:center;padding:8px 0;font-weight:700}
+.xp .steps i{width:17px;height:17px;border-radius:50%;flex:none;background:#fff;border:2px solid #24459c}
+.xp .steps li.done i{background:radial-gradient(circle,#2fbf2f 45%,#fff 55%)}
+.xp .steps li.on{color:#ffa726}.xp .steps li.on i{background:radial-gradient(circle,#ffa726 45%,#fff 55%)}
+.xp .eta{font-weight:700;margin-top:12px;line-height:1.35}.xp .eta span{display:block;text-align:center}
+.xp .side .bar{background:#fff;border:1px solid #000;height:18px;padding:2px}.xp .side .bar i,.xp .content .bar i{background:#1fae1f}
+.xp .main{position:relative;background:radial-gradient(90% 90% at 100% 100%,#8aa9f0,#5a7edc 65%);display:flex;flex-direction:column;min-height:0}
+.xp .content{padding:24px 26px;overflow:auto;flex:1;max-width:548px}
+.xp h1{font-size:25px;text-shadow:2px 2px 0 #27459a;margin-bottom:14px}.xp .lead{margin-bottom:14px;line-height:1.5}
+.xp .pet{position:absolute;right:6px;bottom:44px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.xp .pet canvas{width:280px;height:280px;pointer-events:auto}
+.xp .pet .bubble{background:#ffffe1;color:#000;border:1px solid #000;border-radius:10px;box-shadow:3px 3px 6px #0005;max-width:240px;font-weight:400}
+.xp footer{position:absolute;right:14px;bottom:10px;display:flex;gap:8px}
+.xp .bottom{background:linear-gradient(#0a3ca8,#00309c);border-top:2px solid #f6a35c;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-right:22px}
+.xp .bottom i{width:9px;height:9px;background:#0d7a2a;box-shadow:0 0 0 1px #05501a}.xp .bottom i.on{background:#5dff6e;box-shadow:0 0 8px #5dff6e}
+.xp .btn{background:linear-gradient(#fff,#dcd8c8);color:#000;border:1px solid #003c74;border-radius:3px;padding:6px 20px}
+.xp .btn:hover{box-shadow:inset 0 0 0 2px #ffcf6b}.xp .btn:disabled{color:#999}
+.xp .card{background:#ffffff22;border:1px solid #ffffff66;border-radius:5px;padding:4px 14px;margin-bottom:12px}
+.xp .field{background:#fff;color:#000;border:1px solid #7f9db9}
+.xp input[type=checkbox]{background:linear-gradient(135deg,#dcdcd7,#fff);border:1px solid #1d5281}.xp input[type=checkbox]:checked::after{content:"✓";color:#21a121;font-weight:800;font-size:17px}
+.xp .dd>button{background:#fff;color:#000;border:1px solid #7f9db9;padding:4px 4px 4px 8px}.xp .dd>button::after{content:"▾";background:linear-gradient(#cfdcfd,#aebff0);border:1px solid #98b0e6;border-radius:2px;padding:0 4px;color:#24459c}
+.xp .dd ul{background:#fff;color:#000;border:1px solid #000}.xp .dd li{padding:3px 8px}.xp .dd li:hover{background:#316ac5;color:#fff}
+.xp .tile{border:1px solid #ffffff77;border-radius:5px;background:#ffffff18}.xp .tile.on{border-color:#ffa726;background:#ffffff38}
+.xp .content .bar{background:#fff;border:1px solid #000;padding:2px;height:18px}
+</style>
+</head>
+<body class="def">
+<div id="tools"></div>
+<div id="win"></div>
+<script>
+const SHEETS=/*__SHEETS__*/{};
+const IMG=/*__IMG__*/{};
+const $=s=>document.querySelector(s);
+let theme='def',screen=0,logoClicks=0,pats=0;
+let anim='idle',animStart=0,hue=0,lineText='';
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let timers=[];const every=(f,ms)=>timers.push(setInterval(f,ms)),later=(f,ms)=>timers.push(setTimeout(f,ms));
+let userName='';
+
+/* ---------------- odtwarzacz klatek ---------------- */
+const cache={};
+function sheet(t,n){const k=t+'/'+n;if(!cache[k]){const i=new Image();i.src=SHEETS[t][n].src;cache[k]=i}return cache[k]}
+function say(t){lineText=t;const b=$('.bubble');if(b){b.textContent=t;b.style.visibility=t?'visible':'hidden'}
+  if(t&&window.speaking){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pl-PL';speechSynthesis.speak(u)}}
+let after=null;
+function act(n,t,then){sheet(theme,n);anim=n;animStart=performance.now();after=then||null;if(t!==undefined)say(t)}
+function draw(now){
+  const cv=$('canvas.aksel');
+  if(cv){
+    const m=SHEETS[theme][anim],img=sheet(theme,anim);
+    if(img.complete&&img.naturalWidth){
+      let el=(now-animStart)/1000;
+      if(after&&el>=m.secs){const f=after;after=null;f();el=0}
+      let u=el/m.secs;
+      u=m.hold!==undefined?Math.min(u,1-1/m.n):u%1;
+      if(calm)u=m.hold||0;
+      const f=Math.min(m.n-1,Math.floor(u*m.n)),c=cv.getContext('2d');
+      if(cv.width!==m.size){cv.width=cv.height=m.size}
+      c.clearRect(0,0,m.size,m.size);c.imageSmoothingEnabled=theme!=='w9';
+      c.filter=anim==='recolor'&&u<.62?`hue-rotate(${Math.floor(u/.62*5)*72}deg)`:'none';
+      c.drawImage(img,(f%8)*m.size,Math.floor(f/8)*m.size,m.size,m.size,0,0,m.size,m.size);
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+/* ---------------- własne listy rozwijane ---------------- */
+const dd=(opts,id='')=>`<div class="dd" ${id?`id="${id}"`:''}><button type="button"><span>${opts[0]}</span></button><ul role="listbox">${opts.map(o=>`<li role="option">${o}</li>`).join('')}</ul></div>`;
+document.addEventListener('click',e=>{
+  const d=e.target.closest('.dd');
+  document.querySelectorAll('.dd.open').forEach(x=>x!==d&&x.classList.remove('open'));
+  if(!d)return;
+  if(e.target.tagName==='LI'){d.querySelector('span').textContent=e.target.textContent;d.classList.remove('open');d.onpick&&d.onpick(e.target.textContent)}
+  else d.classList.toggle('open');
+});
+
+/* ---------------- ekrany ---------------- */
+const row=(a,b,c)=>`<div class="row"><span>${a}<small>${b}</small></span>${c}</div>`;
+const check=(id,on)=>`<input type="checkbox" id="${id}" ${on?'checked':''}>`;
+const STEPS=['Przygotowanie','Witaj','Sieć','Konto','Dysk','Podsumowanie','Instalacja','Gotowe','Pulpit: kolor'];
+const S=[
+{title:'Uruchamianie',h:'Uruchamianie instalatora',html:()=>`<p class="lead">Zamiast czarnego ekranu: logo, Aksel, który właśnie wstaje, i pasek.</p><div class="bar"><i id="boot"></i></div>`,
+ run(){act('sleep','Chrr…');let v=0;every(()=>{v=Math.min(100,v+2);const b=$('#boot');if(b)b.style.width=v+'%';if(v===60)act('wave','O, jesteś! Cześć, jestem Aksel.',()=>act('idle'))},120)}},
+{title:'Witaj',h:'Witaj w CrystalOS',html:()=>`<p class="lead">Kilka pytań i komputer będzie gotowy.</p><div class="card">${row('Język','',dd(['Polski','English','Deutsch','Español'],'lang'))}${row('Układ klawiatury','',dd(['Polski (programisty)','Angielski (USA)','Niemiecki']))}${row('Czytnik ekranu','Skrót: Super + Alt + S',check('orca',window.speaking))}${row('Większy tekst','',check('big',false))}${row('Klawiatura ekranowa','',check('osk',false))}</div>`,
+ run(){act('wave','Cześć! Pomogę Ci się rozgościć.',()=>act('idle'));$('#lang').onpick=v=>act('wave',{Polski:'Cześć!',English:'Hello!',Deutsch:'Hallo!','Español':'¡Hola!'}[v],()=>act('idle'));
+  $('#big').onchange=e=>{$('#win').style.zoom=e.target.checked?1.15:1};$('#orca').onchange=e=>{window.speaking=e.target.checked;say(e.target.checked?'Czytnik włączony. Będę mówić na głos.':'Czytnik wyłączony.')}}},
+{title:'Sieć',h:'Połącz z internetem',html:()=>`<p class="lead">Internet jest potrzebny do pobrania systemu.</p><div class="card">${['Dom_5G','Sąsiad-2.4','Kawiarnia'].map(n=>row(n,'Zabezpieczona',`<button class="btn net">Połącz</button>`)).join('')}${row('Nie widzę mojej sieci','Sprawdź, co się stanie bez internetu','<button class="btn" id="off">Odłącz</button>')}</div>`,
+ run(){act('listen','Nasłuchuję sieci…');document.querySelectorAll('.net').forEach(b=>b.onclick=()=>act('party','Mamy internet!',()=>act('idle')));$('#off').onclick=()=>act('sad','Nie ma internetu. Podłącz kabel albo wybierz inną sieć.')}},
+{title:'Konto',h:'Twoje konto',html:()=>`<p class="lead">Tym hasłem odblokujesz komputer.</p><input class="field" id="name" placeholder="Imię"><input class="field" type="password" id="pw" placeholder="Hasło"><input class="field" type="password" placeholder="Powtórz hasło"><div class="row">${check('show')}<span>Pokaż hasło</span></div>`,
+ run(){const pw=$('#pw');act('badge','Jak masz na imię?');
+  $('#name').oninput=e=>{userName=e.target.value;say(userName?'Miło Cię poznać, '+userName+'!':'Jak masz na imię?')};
+  pw.onfocus=()=>act('cover','Nie patrzę!');
+  pw.onblur=()=>{const n=pw.value.length;if(n)act(n<8?'weak':'strong',n<8?'Trochę krótkie. Dodaj kilka znaków.':'Mocne jak kryształ!')};
+  $('#show').onchange=e=>{pw.type=e.target.checked?'text':'password';act(e.target.checked?'peek':'cover',e.target.checked?'No dobra, jednym oczkiem…':'Nie patrzę!')}}},
+{title:'Dysk',h:'Gdzie zainstalować?',html:()=>`<div class="card">${row('SSD 512 GB','/dev/nvme0n1 • cały dysk',check('d1',true))}${row('Zaszyfruj dysk','Hasło przy każdym uruchomieniu',check('luks'))}${row('Własne partycje','Dla zaawansowanych',check('own'))}</div><p class="lead">Wszystko na tym dysku zostanie skasowane.</p><div class="row" id="surerow">${check('sure')}<span>Rozumiem, że dane zostaną skasowane</span></div>`,
+ run(){$('#next').disabled=true;act('measure','Zmierzę Twój dysk.');$('#luks').onchange=e=>e.target.checked?act('lock','Zamykam na kluczyk.'):act('measure','Dobrze, bez szyfrowania.');
+  $('#surerow').onmouseenter=()=>{if(!$('#sure').checked&&anim!=='serious')act('serious','Stop. To kasuje wszystkie pliki na dysku.')};
+  $('#sure').onchange=e=>{$('#next').disabled=!e.target.checked;e.target.checked?act('strong','Rozumiem. Lecimy.'):act('serious','Poczekam, aż będziesz pewny.')}}},
+{title:'Podsumowanie',h:'Czy wszystko się zgadza?',next:'Zainstaluj',html:()=>`<div class="card">${row('Komputer','Wykryty sam: bateria i obudowa laptopa',dd(['Laptop','Komputer stacjonarny']))}${row('Grafika','Intel: pełne animacje','✓')}${row('Konto',userName||'tester','✓')}${row('Dysk','SSD 512 GB, cały dysk','✓')}${row('Pulpit','CrystalDE',dd(['CrystalDE','GNOME','KDE Plasma','XFCE']))}${row('Przeglądarka','',dd(['Firefox','Brave','Żadna']))}</div><p class="lead">Laptop: podłącz zasilacz przed instalacją.</p>`,
+ run(){act('think','Sprawdźmy, czy wszystko się zgadza.')}},
+{title:'Instalacja',h:'Pobieranie plików z serwera',html:()=>`<p class="lead">Nie wyłączaj komputera. Możesz się w tym czasie pobawić.</p><div class="bar"><i id="pbar"></i></div><p id="pct">0%</p><div class="actions"><button class="btn" data-g="chess">Szachy</button><button class="btn" data-g="catch">Łap kryształy</button><button class="btn" data-g="mines">Saper</button><button class="btn" id="err">Pokaż błąd</button></div><div id="game"></div>`,
+ run(){$('#next').disabled=true;window.prog=0;let phase=0;act('fetch','Pobieram pliki z serwera.');
+  every(()=>{window.prog=Math.min(100,window.prog+.25);const p=window.prog;document.querySelectorAll('#pbar,#sbar').forEach(b=>b.style.width=p+'%');const c=$('#pct');if(c)c.textContent=Math.floor(p)+'%';const e=$('#eta');if(e)e.textContent=Math.max(1,Math.ceil((100-p)/8))+' min';
+   const np=p<40?0:p<62?1:p<100?2:3;if(np===phase||gameOn)return;phase=np;const h=$('#htitle');
+   if(np===1){h.textContent='Prosimy o cierpliwość';act('wait','Poczekam z Tobą. Może partyjka?')}
+   if(np===2){h.textContent='Instalowanie systemu';act('tower','Układam system, klocek po klocku.')}
+   if(np===3){h.textContent='Gotowe!';$('#next').disabled=false;act('party','Gotowe! Można uruchomić ponownie.')}},200);
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{gameOn=true;stopGame();const box=$('#game');({chess:chessGame,catch:catchGame,mines:minesGame})[b.dataset.g](box);box.scrollIntoView({block:'end',behavior:'smooth'})});
+  $('#err').onclick=()=>act('error','Nie udało się pobrać. Sprawdź internet. Logi mogę zapisać na pendrive.')}},
+{title:'Gotowe',h:'Udało się!',next:'Konfigurator pulpitu',html:()=>`<p class="lead">Wyjmij pendrive i uruchom komputer ponownie.</p><div class="actions"><button class="btn p">Uruchom ponownie</button></div>`,
+ run(){act('party','Udało się! Do zobaczenia w środku.')}},
+{title:'Pulpit: kolor',h:'Konfigurator CrystalDE: kolor',next:'Od początku',html:()=>`<p class="lead">To już pulpit po instalacji. Numer z kolorami Aksel odstawia tylko raz, przy wejściu na tę zakładkę.</p><div class="card">${row('Kolor akcentu','',`<div class="sw">${[['#f257cf','Różowy','Różowy! Mój ulubiony.'],['#3584e4','Niebieski','Niebieski, jak woda. Pluskam się!'],['#2ec27e','Zielony','Zielony jak glony. Mniam.'],['#e66100','Pomarańczowy','Pomarańczowy! Ale ciepło.'],['#9141ac','Fioletowy','Fioletowy, jak moje kryształki.']].map((c,i)=>`<b style="background:${c[0]}" data-say="${c[2]}" title="${c[1]}"></b>`).join('')}</div>`)}${row('Motyw','',dd(['Ciemny','Jasny']))}</div>`,
+ run(){act('recolor','Ej! Co się ze mną dzieje?!',()=>act('think','Uff. Jaki kolor wybierasz?'));
+  document.querySelectorAll('.sw b').forEach((b,i)=>b.onclick=()=>{document.querySelectorAll('.sw b').forEach(x=>x.classList.remove('on'));b.classList.add('on');act(['party','wave','strong','wave','strong'][i],b.dataset.say,()=>act('idle'))})}}
+];
+
+/* ---------------- układy ---------------- */
+const ICON=(()=>{const c=document.createElement('canvas');c.width=c.height=24;const g=c.getContext('2d'),r=(x,y,w,h,f)=>{g.fillStyle=f;g.fillRect(x,y,w,h)};
+ r(2,3,15,12,'#000');r(3,4,13,10,'#c0c0c0');r(5,6,9,6,'#008080');r(7,15,5,3,'#808080');r(4,18,11,3,'#000');r(5,19,9,1,'#c0c0c0');r(17,8,6,13,'#000');r(18,9,4,11,'#c0c0c0');r(19,11,2,1,'#008000');r(8,7,3,4,'#f257cf');r(9,6,1,1,'#f257cf');return c.toDataURL()})();
+const aksel='<canvas class="aksel" width="320" height="320" role="img" aria-label="Aksel"></canvas>';
+const stepList=()=>`<ul class="steps">${STEPS.map((s,i)=>`<li class="${i<screen?'done':i===screen?'on':''}"><i></i>${s}</li>`).join('')}</ul>`;
+function buttons(s){return `<button class="btn" id="back" ${screen?'':'disabled'}>&lt; Wstecz</button><button class="btn p" id="next">${s.next||'Dalej'} &gt;</button>`}
+function layout(){
+ const s=S[screen],inner=`<h1 id="htitle">${s.h}</h1>${s.html()}`;
+ if(theme==='def')return `<div class="shell"><header><img class="logo" src="${IMG.osDark}" alt="CrystalOS"><div class="dots">${S.map((_,i)=>`<i class="${i<screen?'done':i===screen?'on':''}"></i>`).join('')}</div><button class="btn" id="a11y">♿ Dostępność</button></header>
+   <div class="mid"><div class="content">${inner}</div><div class="side"><div class="bubble"></div>${aksel}</div></div><footer>${buttons(s)}</footer></div>`;
+ if(theme==='w9')return `<div class="shell"><div class="top"><img class="logo" src="${IMG.osPlain}" alt="CrystalOS"><b>Setup</b></div><div class="body">
+   <div class="side">${stepList()}<div class="low"><hr style="width:100%"><div class="bubble"></div>${aksel}<img src="${IMG.llWhite}" alt="Laghert Labs"></div></div>
+   <div class="desk"><div class="dlg"><div class="cap">CrystalOS Setup</div><div class="mid"><img class="icon" src="${ICON}" alt=""><div class="content">${inner}</div></div><footer>${buttons(s)}<button class="btn" id="a11y">Dostępność</button></footer></div></div></div></div>`;
+ return `<div class="shell"><div class="top"><img class="logo" src="${IMG.osLight}" alt="CrystalOS"></div><div class="body">
+   <div class="side">${stepList()}<div class="eta">Instalacja skończy się mniej więcej za:<span id="eta">13 min</span></div><div style="margin-top:14px">Postęp</div><div class="bar"><i id="sbar" style="width:${screen/(S.length-1)*100}%"></i></div></div>
+   <div class="main"><div class="content">${inner}</div><div class="pet"><div class="bubble"></div>${aksel}</div><footer>${buttons(s)}<button class="btn" id="a11y">♿</button></footer></div></div>
+   <div class="bottom">${[0,1,2,3,4].map(i=>`<i class="${i===screen%5?'on':''}"></i>`).join('')}</div></div>`;
+}
+let gameOn=false,stopGame=()=>{};
+function render(){
+ $('#win').innerHTML=layout();
+ const s=S[screen];
+ $('#next').onclick=()=>go(screen===S.length-1?0:screen+1);$('#back').onclick=()=>go(screen-1);
+ $('#a11y').onclick=()=>{const w=$('#win');w.style.zoom=w.style.zoom==='1.15'?1:1.15;say('Większy tekst.')};
+ $('.logo').onclick=()=>{if(++logoClicks%5===0){setTheme({def:'w9',w9:'xp',xp:'def'}[theme]);act('party','Sekret! Zmiana epoki.')}};
+ $('canvas.aksel').onclick=()=>{if(++pats%3===0){const b=[anim,lineText];act('party','Hihi! To łaskocze!',()=>act(b[0],b[1]))}};
+ s.run&&s.run();tools();
+}
+function go(n){timers.forEach(x=>{clearInterval(x);clearTimeout(x)});timers=[];stopGame();gameOn=false;screen=Math.max(0,Math.min(S.length-1,n));render()}
+function setTheme(t){theme=t;Object.keys(SHEETS[t]).forEach(n=>sheet(t,n));document.body.className=t;go(screen)}
+function tools(){
+ $('#tools').innerHTML='<span>Pasek makiety (nie ma go w instalatorze):</span>'+[['def','Domyślny'],['w9','Win9x'],['xp','XP']].map(([k,n])=>`<button data-t="${k}" class="${theme===k?'on':''}">${n}</button>`).join('')+' · '+S.map((s,i)=>`<button data-s="${i}" class="${screen===i?'on':''}">${s.title}</button>`).join('');
+ $('#tools').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));$('#tools').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>go(+b.dataset.s));
+}
+/*__GRY__*/
+setTheme('def');requestAnimationFrame(draw);
+</script>
+</body>
+</html>

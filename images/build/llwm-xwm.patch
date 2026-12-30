@@ -1,0 +1,15 @@
+diff --git a/xwayland/xwm.c b/xwayland/xwm.c
+index e44a117..257019f 100644
+--- a/xwayland/xwm.c
++++ b/xwayland/xwm.c
+@@ -1229,6 +1229,10 @@ static void xwayland_surface_associate(struct wlr_xwm *xwm,
+ 	}
+ 
+ 	wl_signal_emit_mutable(&xsurface->events.associate, NULL);
++
++	if (xsurface->surface != NULL && wlr_surface_has_buffer(xsurface->surface)) {
++		wlr_surface_map(xsurface->surface);
++	}
+ }
+ 
+ static void xwm_handle_create_notify(struct wlr_xwm *xwm,

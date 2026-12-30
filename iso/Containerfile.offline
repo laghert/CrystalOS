@@ -1,0 +1,6 @@
+# Instalator z systemem na płycie: instalacja nie pobiera obrazu z sieci.
+# Kontekst to katalog OCI z obrazami (tagi jak w rejestrze, np. crystalde i crystalde-nvidia):
+#   skopeo copy containers-storage:localhost/crystalos:crystalde oci:KATALOG:crystalde
+#   podman build -f iso/Containerfile.offline -t localhost/crystalos-installer-offline KATALOG
+FROM localhost/crystalos-installer
+COPY . /usr/share/crystalos/system/

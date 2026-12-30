@@ -175,6 +175,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     let suggested = RefCell::new(user.name.clone());
     let (u, login_field, card2) = (ui.clone(), login.clone(), card.clone());
     full.connect_changed(move |f| {
+        set_error(&u, "");
         u.cfg.borrow_mut().user.full_name = f.text().into();
         if login_field.text() == suggested.borrow().as_str() {
             let new = system::username_from(&f.text());
@@ -185,11 +186,15 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     });
     let u = ui.clone();
     login.connect_changed(move |f| {
+        set_error(&u, "");
         u.cfg.borrow_mut().user.name = f.text().into();
         card(&u);
     });
     let u = ui.clone();
-    host.connect_changed(move |f| u.cfg.borrow_mut().hostname = f.text().into());
+    host.connect_changed(move |f| {
+        set_error(&u, "");
+        u.cfg.borrow_mut().hostname = f.text().into();
+    });
 
     for field in [&full, &login, &host] {
         let focus = gtk::EventControllerFocus::new();
@@ -204,6 +209,7 @@ pub(super) fn account(ui: &Rc<Ui>) -> gtk::Box {
     for field in [&password, &again] {
         let (review, u, p) = (review.clone(), ui.clone(), password.clone());
         field.connect_changed(move |e| {
+            set_error(&u, "");
             review();
             if u.page.get() != 2 || gtk::prelude::EntryExt::is_visible(e) {
                 return;

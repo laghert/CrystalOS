@@ -22,10 +22,10 @@ pub fn open(win: &Rc<Win>) {
     prefs.add(&group);
     let found = system::snapshots(&root, &home);
     if found.is_empty() {
-        row(&group, "Nie ma jeszcze migawek", "Powstają raz dziennie. Nie ma ich, gdy katalog domowy jest na osobnej partycji innej niż Btrfs z instalatora.");
+        row(&group, "", "Nie ma jeszcze migawek", "Powstają raz dziennie. Nie ma ich, gdy katalog domowy jest na osobnej partycji innej niż Btrfs z instalatora.");
     }
     for snapshot in found {
-        let r = row(&group, &snapshot.date, "");
+        let r = row(&group, "", &snapshot.date, "");
         let (w, s) = (win.clone(), snapshot.clone());
         button(&r, "Przeglądaj", Some("flat")).connect_clicked(move |_| {
             let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(&s.home)));
