@@ -1,6 +1,7 @@
 [Unit]
 Description=Generowanie specyfikacji CDI dla sterowników NVIDIA
 ConditionPathExists=/dev/nvidia0
+ConditionFileIsExecutable=/usr/bin/nvidia-ctk
 After=local-fs.target systemd-udev-settle.service
 Before=multi-user.target
 
