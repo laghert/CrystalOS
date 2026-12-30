@@ -35,6 +35,15 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # Harmonogram i ręczne uruchomienie nie mają poprzedniego commita: wtedy zawsze obraz.
           echo "needed=$(images/build/needs-image.sh "${FROM:-brak}" HEAD)" >>"$GITHUB_OUTPUT"
+      # Quartz korzysta z Calcite z prywatnego CrystalDE, który ma leżeć obok repozytorium.
+      - name: Calcite
+        env:
+          TOKEN: ${{ secrets.SOURCES_TOKEN }}
+        run: |
+          commit=$(grep '^CrystalDE|' images/sources.lock | cut -d'|' -f3)
+          git init -q ../CrystalDE
+          git -C ../CrystalDE fetch -q --depth 1 "https://x-access-token:$TOKEN@github.com/laghert/CrystalDE.git" "$commit"
+          git -C ../CrystalDE checkout -q FETCH_HEAD
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: |

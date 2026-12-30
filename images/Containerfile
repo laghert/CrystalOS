@@ -96,11 +96,13 @@ RUN --mount=type=secret,id=github_token,required=false \
 
 FROM toolchain AS app-Amethyst
 COPY --from=pins /pins/Amethyst /ctx/Amethyst.lock
+# Amethyst korzysta z Calcite z CrystalDE.
+COPY --from=pins /pins/CrystalDE /ctx/CrystalDE.lock
 COPY images/build/build-apps.sh /ctx/build/
 ARG SOURCES_STAMP=0
 RUN --mount=type=secret,id=github_token,required=false \
     --mount=type=cache,target=/var/cache/cargo --mount=type=cache,target=/var/cache/target \
-    cat /ctx/Amethyst.lock >/ctx/sources.lock && bash /ctx/build/fetch-sources.sh && \
+    cat /ctx/Amethyst.lock /ctx/CrystalDE.lock >/ctx/sources.lock && bash /ctx/build/fetch-sources.sh && \
     bash /ctx/build/build-apps.sh Amethyst && rm -rf /src
 
 FROM toolchain AS app-WhiteSur
