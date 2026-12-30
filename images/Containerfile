@@ -18,10 +18,13 @@ RUN dnf -y install --setopt=install_weak_deps=False --setopt=retries=10 --setopt
 COPY images/build/fetch-sources.sh /ctx/build/
 
 FROM toolchain AS llwm
-COPY images/build/build-llwm.sh /ctx/build/
+COPY images/build/build-llwm.sh images/build/llwm-xwm.patch /ctx/build/
 COPY --from=pins /pins/llwm /ctx/sources.lock
 # llwm zostaje w tym etapie w /src: CrystalDE potrzebuje jego nagłówków.
-RUN bash /ctx/build/fetch-sources.sh && bash /ctx/build/build-llwm.sh
+RUN bash /ctx/build/fetch-sources.sh && \
+    { git -C /src/llwm/subprojects/wlroots-vkfx apply --reverse --check /ctx/build/llwm-xwm.patch 2>/dev/null || \
+      git -C /src/llwm/subprojects/wlroots-vkfx apply /ctx/build/llwm-xwm.patch; } && \
+    bash /ctx/build/build-llwm.sh
 
 FROM llwm AS app-CrystalDE
 COPY --from=pins /pins/CrystalDE /ctx/sources.lock
