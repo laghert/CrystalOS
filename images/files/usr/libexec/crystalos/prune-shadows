@@ -53,6 +53,20 @@ do
     fi
 done
 
+# Stare wpisy D-Bus wskazujące na ~/.local/bin zamiast /usr/bin (psują DBusActivatable=true).
+local_dbus="$home_dir/.local/share/dbus-1/services"
+for svc in \
+    dev.crystalde.LFiles.service \
+    org.freedesktop.FileManager1.service \
+    org.freedesktop.impl.portal.desktop.xdgportall.service
+do
+    if [ -e "$local_dbus/$svc" ] || [ -L "$local_dbus/$svc" ]; then
+        if grep -q "$home_dir/.local/" "$local_dbus/$svc" 2>/dev/null; then
+            move_item "$local_dbus/$svc" "dbus-services"
+        fi
+    fi
+done
+
 if [ "$moved" -eq 0 ]; then
     exit 0
 fi
