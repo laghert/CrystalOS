@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Rozgrzewa wyłącznie już istniejące / oznaczone jako aktywne kontenery Distrobox (bez --init).
+# Nigdy nie tworzy nowych kontenerów z góry.
+set -euo pipefail
+
+command -v podman >/dev/null 2>&1 || exit 0
+command -v distrobox >/dev/null 2>&1 || exit 0
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/crystalos/warm-containers"
+declare -a candidates=(
+    lpm-rpm
+    lpm-deb
+    lpm-arch
+    amethyst-rpm
+    amethyst-deb
+    amethyst-arch
+    lpm-ubuntu
+    lpm-fedora
+)
+
+if [[ -f $config ]]; then
+    while IFS= read -r line; do
+        line=${line%%#*}
+        line=${line//[[:space:]]/}
+        [[ -n $line ]] || continue
+        [[ $line =~ ^[a-zA-Z0-9._-]+$ ]] || continue
+        candidates+=("$line")
+    done <"$config"
+fi
+
+declare -A seen=()
+for name in "${candidates[@]}"; do
+    [[ -z ${seen[$name]:-} ]] || continue
+    seen[$name]=1
+    if podman container exists "$name" 2>/dev/null; then
+        # Samo krótkie polecenie budzi kontener bez --init (narzut ~5-15 MB RAM).
+        distrobox enter --no-tty "$name" -- true >/dev/null 2>&1 || true
+    fi
+done

@@ -39,6 +39,7 @@ systemctl enable systemd-sysext.service crystalos-apps-prune.service
 systemctl enable crystalos-flatpaks.service
 systemctl --global enable crystalos-update-notify.timer
 systemctl --global enable crystalos-firefox.path
+systemctl --global enable crystalos-distrobox-warm.service
 systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer
 # Samonaprawa: nieudany start nowej wersji cofa ją (greenboot), zepsute ustawienia pulpitu
 # odkłada na bok /usr/libexec/crystalos/session.

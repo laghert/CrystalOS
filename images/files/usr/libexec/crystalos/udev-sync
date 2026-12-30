@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Bezpieczna synchronizacja regułek udev z kontenera Distrobox na hosta CrystalOS.
+
+Działa wyłącznie przez jawną białą listę dyrektyw. Niebezpieczne klucze
+(RUN+=, PROGRAM=, IMPORT{program}= itp.) są twardo blokowane.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+CONTAINER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+RULE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.rules$")
+
+# Klucze bezwzględnie zabronione (mogą uruchomić kod jako root na hoście).
+FORBIDDEN_KEYS = {
+    "RUN",
+    "PROGRAM",
+}
+
+# Biała lista bezpiecznych kluczy bezparametrowych.
+SAFE_KEYS = {
+    "ACTION",
+    "SUBSYSTEM",
+    "SUBSYSTEMS",
+    "KERNEL",
+    "KERNELS",
+    "DRIVER",
+    "DRIVERS",
+    "DEVPATH",
+    "DEVNAME",
+    "NAME",
+    "SYMLINK",
+    "OWNER",
+    "GROUP",
+    "MODE",
+    "SECLABEL",
+    "LABEL",
+    "GOTO",
+    "WAIT_FOR",
+    "TEST",
+}
+
+# Bezpieczne tagi dozwolone w TAG+="...".
+SAFE_TAGS = {"uaccess", "seat", "systemd", "power-switch"}
+
+# Bezpieczne klucze z parametrem w nawiasach klamrowych.
+SAFE_ATTR_PREFIXES = ("ATTR", "ATTRS", "ENV")
+SAFE_OPTIONS = {"ignore_device", "last_rule", "watch", "nowatch", "static_node", "link_priority"}
+SAFE_ENV_RE = re.compile(
+    r"^(ID_[A-Z0-9_]+|DEVTYPE|INTERFACE|MAJOR|MINOR|PRODUCT|MODALIAS|LIBINPUT_[A-Z0-9_]+|UDISKS_[A-Z0-9_]+)$"
+)
+
+TOKEN_RE = re.compile(
+    r"""^\s*([A-Z_]+(?:\{[^}]*\})?)\s*(==|!=|\+=|-=|:=|=)\s*"((?:\\.|[^"\\])*)"\s*$"""
+)
+
+
+def split_rule_tokens(line: str) -> list[str]:
+    """Dzieli linię reguły udev po przecinkach poza cudzysłowami."""
+    tokens: list[str] = []
+    buf: list[str] = []
+    in_quotes = False
+    escape = False
+    for ch in line:
+        if escape:
+            buf.append(ch)
+            escape = False
+            continue
+        if ch == "\\" and in_quotes:
+            buf.append(ch)
+            escape = True
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+            buf.append(ch)
+            continue
+        if ch == "," and not in_quotes:
+            tok = "".join(buf).strip()
+            if tok:
+                tokens.append(tok)
+            buf = []
+            continue
+        buf.append(ch)
+    if in_quotes:
+        raise ValueError("Niedomknięty cudzysłów w regule udev")
+    tail = "".join(buf).strip()
+    if tail:
+        tokens.append(tail)
+    return tokens
+
+
+def classify_token(token: str) -> tuple[str, str]:
+    """Zwraca ('safe'|'blocked'|'unknown', opis)."""
+    match = TOKEN_RE.match(token)
+    if not match:
+        return ("unknown", f"nieprawidłowa składnia tokenu: {token}")
+    full_key, op, value = match.group(1), match.group(2), match.group(3)
+    if "{" in full_key:
+        base, rest = full_key.split("{", 1)
+        param = rest.rstrip("}")
+    else:
+        base, param = full_key, ""
+
+    if base in FORBIDDEN_KEYS:
+        return ("blocked", f"zablokowana dyrektywa {base}{op} (może uruchamiać kod jako root)")
+    if base == "IMPORT":
+        if param.lower() == "program":
+            return ("blocked", f"zablokowana dyrektywa IMPORT{{program}}{op}")
+        if param.lower() in {"builtin", "db", "file"}:
+            return ("safe", "")
+        return ("unknown", f"nieznany parametr IMPORT{{{param}}}")
+    if base == "TAG":
+        if op not in {"+=", "==", "!="}:
+            return ("unknown", f"niedozwolony operator dla TAG: {op}")
+        if value not in SAFE_TAGS:
+            return ("blocked", f"niedozwolony TAG={value!r} (dozwolone: {sorted(SAFE_TAGS)})")
+        return ("safe", "")
+    if base == "OPTIONS":
+        opts = [o.strip() for o in value.split(",") if o.strip()]
+        if all(o.split("=")[0] in SAFE_OPTIONS for o in opts):
+            return ("safe", "")
+        return ("unknown", f"nieznana opcja OPTIONS={value!r}")
+    if base == "MODE":
+        if not re.fullmatch(r"0?[0-7]{3,4}", value):
+            return ("blocked", f"podejrzane uprawnienia MODE={value!r}")
+        return ("safe", "")
+    if base in SAFE_ATTR_PREFIXES:
+        if not param:
+            return ("unknown", f"brak nazwy parametru dla {base}")
+        if base == "ENV" and op in {"=", ":=", "+="}:
+            if not SAFE_ENV_RE.match(param):
+                return ("unknown", f"zmienna ENV{{{param}}} nie jest na białej liście")
+        return ("safe", "")
+    if base in SAFE_KEYS:
+        return ("safe", "")
+    return ("unknown", f"nieznana dyrektywa {full_key}{op}")
+
+
+def validate_rule_text(text: str) -> tuple[list[str], list[str], list[str]]:
+    """Sprawdza cały plik reguł. Zwraca (bezpieczne_linie, zablokowane, nieznane)."""
+    safe_lines: list[str] = []
+    blocked: list[str] = []
+    unknown: list[str] = []
+
+    for lineno, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            safe_lines.append(raw)
+            continue
+        try:
+            tokens = split_rule_tokens(line)
+        except ValueError as err:
+            blocked.append(f"linia {lineno}: {err}")
+            continue
+        line_ok = True
+        for tok in tokens:
+            status, reason = classify_token(tok)
+            if status == "blocked":
+                blocked.append(f"linia {lineno}: {reason}")
+                line_ok = False
+            elif status == "unknown":
+                unknown.append(f"linia {lineno}: {reason}")
+                line_ok = False
+        if line_ok:
+            safe_lines.append(raw)
+    return safe_lines, blocked, unknown
+
+
+def validate_container_name(name: str) -> str:
+    if not CONTAINER_RE.match(name):
+        raise SystemExit(f"Błąd: nieprawidłowa nazwa kontenera: {name!r}")
+    return name
+
+
+def dest_dir() -> Path:
+    return Path(os.environ.get("CRYSTALOS_UDEV_DEST", "/etc/udev/rules.d"))
+
+
+def read_rules_from_local_dir(scan_dir: Path) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for sub in ("etc/udev/rules.d", "usr/lib/udev/rules.d", "."):
+        directory = scan_dir / sub if sub != "." else scan_dir
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.rules")):
+            if RULE_NAME_RE.match(path.name) and path.is_file():
+                found.setdefault(path.name, path.read_text(encoding="utf-8", errors="replace"))
+    return found
+
+
+def read_rules_from_container(container: str) -> dict[str, str]:
+    env_dir = os.environ.get("CRYSTALOS_UDEV_SCAN_DIR")
+    if env_dir:
+        return read_rules_from_local_dir(Path(env_dir))
+
+    list_cmd = [
+        "distrobox",
+        "enter",
+        "--no-tty",
+        container,
+        "--",
+        "sh",
+        "-c",
+        "find /etc/udev/rules.d /usr/lib/udev/rules.d -maxdepth 1 -type f -name '*.rules' 2>/dev/null | sort",
+    ]
+    proc = subprocess.run(list_cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise SystemExit(f"Błąd: nie udało się odczytać regułek z kontenera „{container}”.")
+
+    found: dict[str, str] = {}
+    for remote_path in proc.stdout.splitlines():
+        remote_path = remote_path.strip()
+        if not remote_path:
+            continue
+        name = os.path.basename(remote_path)
+        if not RULE_NAME_RE.match(name):
+            continue
+        cat_cmd = [
+            "distrobox",
+            "enter",
+            "--no-tty",
+            container,
+            "--",
+            "cat",
+            remote_path,
+        ]
+        cat_proc = subprocess.run(cat_cmd, capture_output=True, text=True, check=False)
+        if cat_proc.returncode == 0:
+            found.setdefault(name, cat_proc.stdout)
+    return found
+
+
+def reload_udev() -> None:
+    if os.environ.get("CRYSTALOS_UDEV_NO_RELOAD") == "1":
+        return
+    subprocess.run(["udevadm", "control", "--reload-rules"], check=True)
+    subprocess.run(["udevadm", "trigger"], check=True)
+
+
+def cmd_scan(container: str) -> int:
+    rules = read_rules_from_container(container)
+    if not rules:
+        print(f"Brak regułek udev w kontenerze „{container}”.")
+        return 0
+    has_blocked = False
+    for name, content in sorted(rules.items()):
+        _, blocked, unknown = validate_rule_text(content)
+        if blocked:
+            has_blocked = True
+            print(f"[ZABLOKOWANE] {name}:")
+            for issue in blocked:
+                print(f"  - {issue}")
+        elif unknown:
+            print(f"[DO WERYFIKACJI] {name}:")
+            for issue in unknown:
+                print(f"  - {issue}")
+        else:
+            print(f"[BEZPIECZNE] {name}")
+    return 1 if has_blocked else 0
+
+
+def cmd_apply(container: str, allow_unknown: bool) -> int:
+    rules = read_rules_from_container(container)
+    target = dest_dir()
+    target.mkdir(parents=True, exist_ok=True)
+    installed = 0
+    skipped = 0
+
+    for name, content in sorted(rules.items()):
+        safe_lines, blocked, unknown = validate_rule_text(content)
+        if blocked:
+            print(f"POMINIĘTO (zablokowane dyrektywy) {name}:", file=sys.stderr)
+            for issue in blocked:
+                print(f"  - {issue}", file=sys.stderr)
+            skipped += 1
+            continue
+        if unknown and not allow_unknown:
+            print(f"POMINIĘTO (nieznane dyrektywy) {name}:", file=sys.stderr)
+            for issue in unknown:
+                print(f"  - {issue}", file=sys.stderr)
+            skipped += 1
+            continue
+        out_name = f"90-crystalos-{container}-{name}"
+        out_path = target / out_name
+        body = content if (unknown and allow_unknown) else "\n".join(safe_lines) + "\n"
+        out_path.write_text(body, encoding="utf-8")
+        os.chmod(out_path, 0o644)
+        print(f"Zainstalowano: {out_path}")
+        installed += 1
+
+    if installed > 0:
+        reload_udev()
+    print(f"Podsumowanie: zainstalowano={installed}, pominięto={skipped}")
+    return 0
+
+
+def cmd_list() -> int:
+    target = dest_dir()
+    if not target.is_dir():
+        return 0
+    for path in sorted(target.glob("90-crystalos-*.rules")):
+        print(path.name)
+    return 0
+
+
+def cmd_remove(container: str) -> int:
+    target = dest_dir()
+    removed = 0
+    if target.is_dir():
+        for path in sorted(target.glob(f"90-crystalos-{container}-*.rules")):
+            path.unlink()
+            print(f"Usunięto: {path}")
+            removed += 1
+    if removed > 0:
+        reload_udev()
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Bezpieczna synchronizacja regułek udev z kontenera Distrobox na hosta CrystalOS."
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+
+    p_scan = sub.add_parser("scan", help="Przeskanuj i zweryfikuj regułki udev w kontenerze")
+    p_scan.add_argument("container")
+
+    p_apply = sub.add_parser("apply", help="Skopiuj wyłącznie bezpieczne regułki udev na hosta")
+    p_apply.add_argument("container")
+    p_apply.add_argument(
+        "--allow-unknown",
+        action="store_true",
+        help="Zezwól na nieznane dyrektywy (RUN+= i PROGRAM= pozostają twardo zablokowane)",
+    )
+
+    sub.add_parser("list", help="Pokaż zsynchronizowane regułki CrystalOS")
+
+    p_remove = sub.add_parser("remove", help="Usuń zsynchronizowane regułki dla kontenera")
+    p_remove.add_argument("container")
+
+    args = parser.parse_args()
+    if args.action == "scan":
+        return cmd_scan(validate_container_name(args.container))
+    if args.action == "apply":
+        return cmd_apply(validate_container_name(args.container), args.allow_unknown)
+    if args.action == "list":
+        return cmd_list()
+    if args.action == "remove":
+        return cmd_remove(validate_container_name(args.container))
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

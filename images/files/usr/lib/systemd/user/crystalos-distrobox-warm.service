@@ -1,0 +1,14 @@
+[Unit]
+Description=Ciche rozgrzewanie istniejących kontenerów Distrobox w CrystalOS
+After=crystalos-session.target
+PartOf=crystalos-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/crystalos/distrobox-warm
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+
+[Install]
+WantedBy=crystalos-session.target

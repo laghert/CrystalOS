@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {
+      "package": "discord",
+      "severity": "info",
+      "kind": "prefer_flatpak",
+      "suggestion": "com.discordapp.Discord",
+      "message": "Discord lepiej działa jako Flatpak — własny sandbox Chromium/Electron bez konfliktów z kontenerem."
+    },
+    {
+      "package": "google-chrome",
+      "severity": "warn",
+      "kind": "prefer_flatpak",
+      "flags": ["--no-sandbox"],
+      "suggestion": "com.google.Chrome",
+      "message": "Przeglądarka Chromium/Electron w kontenerze może wymagać --no-sandbox. Bezpieczniejszy jest Flatpak."
+    },
+    {
+      "package": "chromium",
+      "severity": "warn",
+      "kind": "prefer_flatpak",
+      "flags": ["--no-sandbox"],
+      "suggestion": "org.chromium.Chromium",
+      "message": "Chromium w kontenerze często wymaga --no-sandbox. Lepiej zainstalować wersję Flatpak."
+    },
+    {
+      "package": "code",
+      "severity": "info",
+      "kind": "sandbox_note",
+      "flags": ["--no-sandbox"],
+      "suggestion": "com.visualstudio.code",
+      "message": "VS Code w kontenerze (Electron) może wymagać flagi --no-sandbox albo instalacji jako Flatpak/AppImage."
+    },
+    {
+      "package": "spotify",
+      "severity": "info",
+      "kind": "prefer_flatpak",
+      "suggestion": "com.spotify.Client",
+      "message": "Spotify jest dostępne jako oficjalny Flatpak i nie wymaga kontenera Distrobox."
+    },
+    {
+      "package": "steam",
+      "severity": "warn",
+      "kind": "prefer_flatpak",
+      "suggestion": "com.valvesoftware.Steam",
+      "message": "Steam i gry lepiej uruchamiać przez Flatpak lub warstwę hosta (gamescope, gamemode, EAC)."
+    },
+    {
+      "package": "obs-studio",
+      "severity": "info",
+      "kind": "prefer_flatpak",
+      "suggestion": "com.obsproject.Studio",
+      "message": "OBS Studio jako Flatpak ma gotową integrację z PipeWire, Wayland i XDGPortaLL."
+    },
+    {
+      "package": "solaar",
+      "severity": "warn",
+      "kind": "udev_required",
+      "message": "Ten pakiet używa reguł udev dla urządzeń HID/USB. Po instalacji uruchom: sudo /usr/libexec/crystalos/udev-sync --scan <kontener>."
+    },
+    {
+      "package": "openrgb",
+      "severity": "warn",
+      "kind": "udev_required",
+      "message": "OpenRGB wymaga reguł udev do dostępu do USB/HID. Zweryfikuj je narzędziem crystalos/udev-sync."
+    },
+    {
+      "package": "arduino-ide",
+      "severity": "warn",
+      "kind": "udev_required",
+      "message": "Programowanie płytek USB wymaga uprawnień udev (uaccess) lub grupy dialout na hoście."
+    },
+    {
+      "package": "platform-io",
+      "severity": "warn",
+      "kind": "udev_required",
+      "message": "PlatformIO wymaga reguł udev dla portów szeregowych USB. Użyj narzędzia udev-sync."
+    },
+    {
+      "package": "via",
+      "severity": "warn",
+      "kind": "udev_required",
+      "message": "Konfiguratory klawiatur HID wymagają reguł udev z TAG+=\"uaccess\" na hoście."
+    },
+    {
+      "package": "v4l2loopback",
+      "severity": "warn",
+      "kind": "host_kernel",
+      "message": "Moduł jądra nie zadziała w kontenerze Distrobox — wymaga warstwy systemowej hosta (rpm-ostree)."
+    }
+  ]
+}

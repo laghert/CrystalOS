@@ -1,0 +1,49 @@
+#!/usr/bin/bash
+# Sprawdza zgodność wersji sterownika NVIDIA między hostem a kontenerem Distrobox.
+set -euo pipefail
+
+container=${1:-}
+proc_version=${CRYSTALOS_NVIDIA_VERSION_FILE:-/proc/driver/nvidia/version}
+
+if [[ ! -r $proc_version ]]; then
+    echo "Brak sterownika NVIDIA na hoście ($proc_version)."
+    exit 0
+fi
+
+# Wyciąga wersję typu 565.77 lub 570.124.04 z linii NVRM version.
+host_ver=$(awk '/NVRM version:/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/) { print $i; exit } }' "$proc_version")
+if [[ -z $host_ver ]]; then
+    echo "Nie udało się odczytać wersji sterownika NVIDIA z $proc_version." >&2
+    exit 1
+fi
+
+if [[ -z $container ]]; then
+    echo "Host NVIDIA: $host_ver"
+    exit 0
+fi
+
+if [[ ! $container =~ ^[a-zA-Z0-9._-]+$ ]]; then
+    echo "Nieprawidłowa nazwa kontenera: $container" >&2
+    exit 2
+fi
+
+if ! podman container exists "$container" 2>/dev/null; then
+    echo "Kontener „$container” nie istnieje." >&2
+    exit 2
+fi
+
+container_ver=$(distrobox enter --no-tty "$container" -- nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n1 | tr -d '[:space:]' || true)
+
+if [[ -z $container_ver ]]; then
+    echo "OSTRZEŻENIE: w kontenerze „$container” nie działa nvidia-smi (host: $host_ver)." >&2
+    echo "Naprawa: odśwież CDI (sudo systemctl restart crystalos-nvidia-cdi.service) lub odtwórz kontener z --nvidia." >&2
+    exit 3
+fi
+
+if [[ $host_ver != "$container_ver" ]]; then
+    echo "ROZJAZD sterownika NVIDIA: host=$host_ver, kontener „$container”=$container_ver" >&2
+    echo "Naprawa: sudo systemctl restart crystalos-nvidia-cdi.service && distrobox create --yes --replace --nvidia --name $container" >&2
+    exit 4
+fi
+
+echo "OK: sterownik NVIDIA zgodny ($host_ver) na hoście i w kontenerze „$container”."

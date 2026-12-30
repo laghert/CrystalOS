@@ -162,7 +162,8 @@ FROM system AS nvidia
 COPY --from=akmods-nvidia /rpms /tmp/akmods-rpms
 RUN find /tmp/akmods-rpms -name '*.rpm' && \
     dnf -y install /tmp/akmods-rpms/ublue-os/*.rpm /tmp/akmods-rpms/kmods/*.rpm && \
-    dnf -y install nvidia-driver nvidia-driver-libs && \
+    dnf -y install nvidia-driver nvidia-driver-libs nvidia-container-toolkit && \
+    systemctl enable crystalos-nvidia-cdi.service && \
     dnf clean all && rm -rf /tmp/akmods-rpms /var/cache/* /var/log/*
 
 FROM system AS final
