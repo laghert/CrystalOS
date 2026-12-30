@@ -438,7 +438,9 @@ fn refresh(win: &Rc<Win>) {
 fn pending(win: &Win) -> usize {
     let staged = win.status.borrow().staged().is_some();
     win.check.borrow().as_ref().map_or(0, |c| {
-        c.apps.len() + usize::from(c.system == SystemUpdate::Available && !staged)
+        c.crystal_apps.len()
+            + c.apps.len()
+            + usize::from(c.system == SystemUpdate::Available && !staged)
     })
 }
 
@@ -597,6 +599,23 @@ fn updates_page(win: &Rc<Win>) -> gtk::Box {
         body.append(&section("System"));
         let group = ui::group();
         ui::push(&group, &ui::item(Some(ui::tile("folder-download-symbolic", "green", 36).upcast_ref()), "Nowa wersja CrystalOS", "System i programy wbudowane", None));
+        body.append(&group);
+    }
+    if !check.crystal_apps.is_empty() {
+        body.append(&section("Programy CrystalOS"));
+        let group = ui::group();
+        for app in &check.crystal_apps {
+            let ver = ui::label(&app.size, "cl-dim");
+            ui::push(
+                &group,
+                &ui::item(
+                    Some(ui::tile("applications-system-symbolic", "violet", 36).upcast_ref()),
+                    &app.name,
+                    "Nowa wersja w nakładce",
+                    Some(ver.upcast_ref()),
+                ),
+            );
+        }
         body.append(&group);
     }
     if !check.apps.is_empty() {

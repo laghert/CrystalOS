@@ -192,6 +192,8 @@ pub fn compare(booted: &str, remote: &str, bad: &str) -> SystemUpdate {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Check {
     pub system: SystemUpdate,
+    /// Programy CrystalOS z wydania `programy` (nakładka systemd-sysext).
+    pub crystal_apps: Vec<App>,
     /// Flatpaki, dla których czeka nowa wersja.
     pub apps: Vec<App>,
 }
@@ -240,6 +242,68 @@ fn older_than(url: &str, booted_at: u64) -> bool {
         .is_some_and(|created| created < booted_at)
 }
 
+/// Parsuje `manifest.txt` z wydania `programy` i zwraca programy, które mają nowszy commit
+/// niż ten w obrazie (`/usr/share/crystalos/apps`) lub w aktywnej nakładce (`/var/lib/extensions`).
+pub fn parse_crystal_apps(
+    manifest: &str,
+    image_time: u64,
+    overlay_state: &str,
+    base_commit: impl Fn(&str) -> Option<String>,
+) -> Vec<App> {
+    let mut manifest_time: Option<u64> = None;
+    let mut wanted = Vec::new();
+    for line in manifest.lines() {
+        let mut parts = line.split_whitespace();
+        match parts.next() {
+            Some("time") => {
+                manifest_time = parts.next().and_then(|t| t.parse::<u64>().ok());
+            }
+            Some("app") => {
+                let (Some(name), Some(commit)) = (parts.next(), parts.next()) else { continue };
+                if let Some(t) = manifest_time {
+                    if t <= image_time {
+                        return Vec::new();
+                    }
+                }
+                let in_base = base_commit(name).is_some_and(|c| c.trim() == commit);
+                let in_overlay = overlay_state
+                    .lines()
+                    .any(|l| {
+                        let mut p = l.split_whitespace();
+                        p.next() == Some(name) && p.next() == Some(commit)
+                    });
+                if !in_base && !in_overlay {
+                    let short = commit.get(..7).unwrap_or(commit);
+                    wanted.push(App {
+                        name: name.to_string(),
+                        size: short.to_string(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    wanted
+}
+
+fn check_crystal_apps() -> Vec<App> {
+    let apps_dir = Path::new("/usr/share/crystalos/apps");
+    let Ok(image_time) = std::fs::read_to_string(apps_dir.join(".time"))
+        .map(|s| s.trim().parse::<u64>().unwrap_or(0))
+    else {
+        return Vec::new();
+    };
+    let manifest_url = "https://github.com/laghert/CrystalOS/releases/download/programy/manifest.txt";
+    let Some(manifest) = output("curl", &["-fsSL", "--proto", "=https", manifest_url]) else {
+        return Vec::new();
+    };
+    let overlay_state =
+        std::fs::read_to_string("/var/lib/extensions/crystalos-apps/state").unwrap_or_default();
+    parse_crystal_apps(&manifest, image_time, &overlay_state, |name| {
+        std::fs::read_to_string(apps_dir.join(name)).ok()
+    })
+}
+
 /// Sprawdza bez uprawnień roota i bez pobierania. `None`: nie udało się (zwykle brak sieci).
 pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
     let system = match booted.and_then(|d| Some((d, d.remote_image()?))) {
@@ -254,12 +318,14 @@ pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
         }
         None => SystemUpdate::Current,
     };
+    let crystal_apps = check_crystal_apps();
     let apps = output(
         "flatpak",
         &["remote-ls", "--updates", "--app", "--columns=name,download-size"],
     )?;
     Some(Check {
         system,
+        crystal_apps,
         apps: parse_apps(&apps),
     })
 }
