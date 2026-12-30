@@ -10,6 +10,9 @@ systemctl --user start --no-block crystalos-firefox.service
 # CrystalDE nie czyta /etc/xdg/autostart, więc katalogi (Pobrane, Obrazy…) zakładamy sami.
 command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
 
+# Stare lokalne kopie wbudowanych programów w ~/.local/bin nie mogą przesłaniać nowych z /usr.
+[ ! -x /usr/libexec/crystalos/prune-shadows ] || /usr/libexec/crystalos/prune-shadows --notify || true
+
 # Sesja odłożyła zepsute ustawienia: powiedz o tym raz, zamiast zostawiać zdziwienie.
 note=${XDG_STATE_HOME:-$HOME/.local/state}/crystalos/naprawa
 if [ -f "$note" ]; then

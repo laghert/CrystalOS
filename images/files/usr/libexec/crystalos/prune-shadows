@@ -1,0 +1,72 @@
+#!/bin/sh
+# Wykrywa stare lokalne kopie wbudowanych programów CrystalOS/CrystalDE w ~/.local/bin
+# i ~/.local/share/applications, które przesłaniają nowe wersje z /usr.
+# Nic nie usuwa na stałe: przenosi je do ~/.local/state/crystalos/stare-binarki/<czas>/.
+set -eu
+
+home_dir=${CRYSTALOS_HOME:-$HOME}
+usr_dir=${CRYSTALOS_USR:-/usr}
+local_bin="$home_dir/.local/bin"
+local_apps="$home_dir/.local/share/applications"
+state_dir="${XDG_STATE_HOME:-$home_dir/.local/state}/crystalos"
+stamp=$(date +%Y%m%d-%H%M%S)
+backup_dir="$state_dir/stare-binarki/$stamp"
+
+moved=0
+moved_list=""
+
+move_item() {
+    src=$1
+    kind=$2
+    name=$(basename "$src")
+    mkdir -p "$backup_dir/$kind"
+    mv "$src" "$backup_dir/$kind/$name"
+    moved=$((moved + 1))
+    if [ -n "$moved_list" ]; then
+        moved_list="$moved_list, $name"
+    else
+        moved_list="$name"
+    fi
+}
+
+# Tylko wbudowane programy systemu, które muszą pochodzić z /usr/bin.
+for bin in lpm amethyst lstore lfiles lvideos lterm crystal-term quartz crystal-control; do
+    if [ -x "$usr_dir/bin/$bin" ] && { [ -e "$local_bin/$bin" ] || [ -L "$local_bin/$bin" ]; }; then
+        move_item "$local_bin/$bin" "bin"
+    fi
+done
+
+# Odpowiadające im wpisy .desktop (nie dotyka wpisów AppImage typu amethyst-appimage-*.desktop).
+moved_desktop=0
+for desk in \
+    lstore.desktop \
+    lterm.desktop \
+    dev.crystalde.LFiles.desktop \
+    dev.crystalde.LVideos.desktop \
+    dev.crystalde.Amethyst.desktop \
+    dev.crystalde.Settings.desktop \
+    dev.crystalos.Quartz.desktop
+do
+    if [ -f "$usr_dir/share/applications/$desk" ] && { [ -e "$local_apps/$desk" ] || [ -L "$local_apps/$desk" ]; }; then
+        move_item "$local_apps/$desk" "applications"
+        moved_desktop=1
+    fi
+done
+
+if [ "$moved" -eq 0 ]; then
+    exit 0
+fi
+
+if [ "$moved_desktop" -eq 1 ] && command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$local_apps" >/dev/null 2>&1 || true
+fi
+
+echo "Przeniesiono stare lokalne kopie ($moved): $moved_list -> $backup_dir"
+if [ "${1:-}" = "--notify" ] && command -v notify-send >/dev/null 2>&1; then
+    (
+        sleep 8
+        notify-send --app-name=CrystalOS --icon=dev.crystalos.Quartz \
+            "Odkryto stare lokalne kopie programów" \
+            "Przeniesiono do kopii zapasowej: $moved_list. Od teraz uruchamiają się nowe wersje systemowe."
+    ) &
+fi

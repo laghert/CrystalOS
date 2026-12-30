@@ -92,4 +92,6 @@ if command -v chcon >/dev/null; then
     chcon -R -t lib_t "$ext/usr/lib" || true
 fi
 systemd-sysext refresh
+# Jeśli użytkownik miał stare kopie w ~/.local/bin, przenieś je do backupu, żeby nie przesłaniały nakładki.
+[[ ! -x /usr/libexec/crystalos/prune-shadows ]] || /usr/libexec/crystalos/prune-shadows || true
 echo "Programy zaktualizowane. Uruchom je ponownie."
