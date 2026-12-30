@@ -3,6 +3,8 @@
 System dla początkujących na Fedorze 45 w modelu atomic (`bootc`), z CrystalDE jako domyślnym
 pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
 
+Wprowadzenie dla ludzi i asystentów AI: [CLAUDE.md](CLAUDE.md) i [docs/SYSTEM.md](docs/SYSTEM.md).
+
 ## Struktura
 
 - `data/catalog.toml` — środowiska, sterowniki, moduły zgodności, aplikacje i szacowane rozmiary.
@@ -10,7 +12,9 @@ pulpitem i lekkim netinstallerem zamiast Live ISO. Stan: MVP.
 - `crates/installer` — pełnoekranowy instalator (GTK4 + Calcite, biblioteka widżetów CrystalDE).
 - `crates/backend` — wykonawca planu (jedyna część z uprawnieniami root).
 - `crates/firstboot` — pobieranie aplikacji i kontenerów po pierwszym logowaniu.
-- `amethyst` (osobne repozytorium `~/Projects/Amethyst`) — `.deb`, `.rpm`, AppImage, `.exe`/`.msi`, AUR i wspólny rejestr.
+- `crates/quartz` — Quartz: stan systemu, aktualizacje, naprawa, kopie plików, sprzęt.
+- `crates/ui` — wspólne uruchamianie poleceń.
+- `amethyst` i `lpm` (osobne repozytoria) — instalowanie programów z plików i z innych systemów.
 - `images` — `Containerfile` wariantów `crystalde`, `gnome`, `kde`, `xfce` (+ `-nvidia`).
 - `iso` — kontener instalatora (`cage` + instalator).
 - `test` — maszyny wirtualne i zrzuty ekranu.
@@ -59,17 +63,10 @@ rejestru. **Nie wolno go publikować.**
 
 Sprawdzone dla wariantu `crystalde`: start ISO do instalatora, pełna instalacja na cały dysk bez
 szyfrowania, start systemu z autologowaniem, pobranie Firefoksa po pierwszym logowaniu, LFiles,
-LTerm, instalacja i usunięcie `.deb` przez App Handler.
+LTerm, instalacja i usunięcie `.deb` przez Amethyst.
 
 Niesprawdzone: warianty `gnome`, `kde`, `xfce`, `-nvidia`; LUKS; partycjonowanie ręczne; Wi-Fi;
 `.rpm`, AUR, AppImage i `.exe`/`.msi`; prawdziwy sprzęt; workflow CI.
-
-## Przed pierwszym buildem w CI
-
-1. Zacommituj i wypchnij zmiany w `CrystalDE`: obecne commity się nie kompilują bez
-   niezacommitowanych plików. Potem zaktualizuj hash w `images/sources.lock`.
-2. Dodaj sekret `SOURCES_TOKEN` (odczyt prywatnego `CrystalDE`).
-3. Po wypchnięciu `install.sh` można usunąć łatkę na `CRYSTAL_SYSTEM_PREFIX` z `build-apps.sh`.
 
 ## Znane ograniczenia
 
