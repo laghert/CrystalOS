@@ -10,6 +10,7 @@ application/x-msdos-program=dev.crystalde.Amethyst.desktop
 application/x-msi=dev.crystalde.Amethyst.desktop
 inode/directory=dev.crystalde.LFiles.desktop
 application/vnd.microsoft.portable-executable=dev.crystalde.Amethyst.desktop
+application/vnd.flatpak=dev.crystalde.Amethyst.desktop
 application/vnd.flatpak.ref=dev.crystalde.Amethyst.desktop
 application/pdf=org.gnome.Papers.desktop
 image/png=org.gnome.Loupe.desktop
