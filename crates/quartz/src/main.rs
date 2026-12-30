@@ -1,10 +1,15 @@
-//! Quartz: jeden ekran mówi, czy wszystko gra. Reszta jest o krok dalej.
+//! Quartz: stan systemu, aktualizacje, naprawa, kopie plików i sprzęt.
+//! Wygląd według docs/design/calcite/STYL.md.
 
 mod restore;
 mod system;
 
-use adw::prelude::*;
-use crystalos_ui::{Cancel, Event, TaskView, spawn, theme};
+use calcite::dialog::{AlertDialog, ResponseAppearance};
+use calcite::shell::Shell;
+use calcite::sidebar::{Item, Lead, Sidebar};
+use calcite::ui::{self, Kind};
+use crystalos_ui::{Cancel, Event, spawn};
+use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -19,23 +24,38 @@ const SKEL: &str = "/etc/skel/.config/crystalde";
 const BLOCKED: &str = "/var/lib/crystalos/update-blocked";
 const BAD: &str = "/var/lib/crystalos/bad-digests";
 const AKSEL: &[u8] = include_bytes!("../data/aksel.png");
+const CSS: &str = include_str!("style.css");
 
-const CSS: &str = "
-.q-hero { border-radius: 14px; border: 1px solid alpha(currentColor, 0.08); padding: 22px 16px;
-  background: radial-gradient(circle at 50% 30%, rgba(242, 87, 207, 0.22), transparent 55%); }
-.q-title { font-size: 24px; font-weight: 800; }
-.q-badge { min-width: 40px; min-height: 40px; border-radius: 99px; color: #ffffff; background: @accent_bg_color; }
-.q-badge.ok { background: #2ea86a; }
-.q-badge.warn { background: #c9701c; }
-.q-main { min-width: 180px; }
-";
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    State,
+    Updates,
+    Repair,
+    Backups,
+    Hardware,
+}
+
+const PAGES: [(Page, &str, &str, &str); 5] = [
+    (Page::State, "go-home-symbolic", "blue", "Stan"),
+    (Page::Updates, "folder-download-symbolic", "green", "Aktualizacje"),
+    (Page::Repair, "preferences-system-symbolic", "orange", "Naprawa"),
+    (Page::Backups, "document-open-recent-symbolic", "violet", "Kopie plików"),
+    (Page::Hardware, "computer-symbolic", "gray", "Sprzęt"),
+];
 
 struct Win {
-    window: adw::ApplicationWindow,
-    nav: adw::NavigationView,
-    /// Miejsce na stan systemu na ekranie głównym.
-    hero: gtk::Box,
+    window: gtk::ApplicationWindow,
+    body: gtk::Box,
+    sidebar: Sidebar,
+    items: Vec<Item>,
+    page: Cell<Page>,
     status: RefCell<Status>,
+    /// Wynik ostatniego sprawdzenia; `None` przed nim albo gdy się nie udało.
+    check: RefCell<Option<system::Check>>,
+    /// Czemu nie udało się odczytać systemu.
+    error: RefCell<Option<String>>,
+    checking: Cell<bool>,
+    checked_at: RefCell<String>,
     busy: Cell<bool>,
     /// Numer ostatniego sprawdzania: spóźniona odpowiedź starszego nie nadpisuje nowszej.
     generation: Cell<u32>,
@@ -45,13 +65,13 @@ fn main() -> glib::ExitCode {
     // Argument pochodzi z akcji wpisu .desktop (wyszukiwarka, dock). Osobna instancja, żeby
     // działał także przy już otwartym oknie.
     let request = std::env::args().nth(1);
-    let app = adw::Application::builder()
+    let app = gtk::Application::builder()
         .application_id("dev.crystalos.Quartz")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|_| {
-        theme::install(false);
         if let Some(display) = gdk::Display::default() {
+            calcite::theme::apply(&display, &calcite::theme::user_theme());
             let css = gtk::CssProvider::new();
             css.load_from_string(CSS);
             gtk::style_context_add_provider_for_display(
@@ -62,36 +82,68 @@ fn main() -> glib::ExitCode {
         }
     });
     app.connect_activate(move |app| {
-        let nav = adw::NavigationView::new();
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .title("Quartz")
-            .default_width(460)
-            .default_height(640)
-            .width_request(360)
-            .height_request(360)
-            .content(&nav)
-            .build();
-        let win = Rc::new(Win {
-            window,
-            nav,
-            hero: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            status: Default::default(),
-            busy: Default::default(),
-            generation: Default::default(),
-        });
-        win.nav.add(&home(&win));
+        let win = build(app);
         keep_open_while_busy(&win);
         win.window.present();
+        open(&win, Page::State);
         refresh(&win);
         match request.as_deref() {
-            Some("update-system") => run(&win, "Aktualizuję system", vec![helper("upgrade")]),
+            Some("update-system") => run(&win, "Aktualizuję system", vec![system_step()]),
             Some("update-apps") => run(&win, "Aktualizuję programy", app_updates()),
             Some("check") => check_health(&win),
             _ => {}
         }
     });
     app.run_with_args::<&str>(&[])
+}
+
+fn build(app: &gtk::Application) -> Rc<Win> {
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Quartz")
+        .default_width(900)
+        .default_height(600)
+        .build();
+    let shell = Shell::new(200);
+    let sidebar = Sidebar::new();
+    let items: Vec<Item> = PAGES
+        .iter()
+        .map(|(_, icon, color, name)| sidebar.item(Lead::Tile(icon, color), name))
+        .collect();
+    shell.sidebar.append(sidebar.widget());
+    let version = ui::column(0);
+    version.set_valign(gtk::Align::End);
+    version.set_vexpand(true);
+    version.set_margin_start(8);
+    version.set_margin_bottom(4);
+    let os = glib::os_info("VERSION_ID").map_or_else(String::new, |v| format!(" {v}"));
+    version.append(&ui::label(&format!("CrystalOS{os}"), "cl-name"));
+    shell.sidebar.append(&version);
+    shell.attach(&window);
+
+    let win = Rc::new(Win {
+        window,
+        body: shell.body.clone(),
+        sidebar,
+        items,
+        page: Cell::new(Page::State),
+        status: Default::default(),
+        check: Default::default(),
+        error: Default::default(),
+        checking: Default::default(),
+        checked_at: Default::default(),
+        busy: Default::default(),
+        generation: Default::default(),
+    });
+    for (item, (page, ..)) in win.items.iter().zip(PAGES) {
+        let w = Rc::downgrade(&win);
+        item.button.connect_clicked(move |_| {
+            if let Some(w) = w.upgrade().filter(|w| !w.busy.get()) {
+                open(&w, page);
+            }
+        });
+    }
+    win
 }
 
 /// Zamknięcie okna w trakcie pracy przerywa ją dopiero po potwierdzeniu.
@@ -105,7 +157,7 @@ fn keep_open_while_busy(win: &Rc<Win>) {
             &win,
             "Zamknąć w trakcie pracy?",
             "Przerwana aktualizacja może nie dokończyć się poprawnie.",
-            "Zamknij mimo to",
+            "Zamknij",
             {
                 let (win, window) = (win.clone(), window.clone());
                 move || {
@@ -118,223 +170,228 @@ fn keep_open_while_busy(win: &Rc<Win>) {
     });
 }
 
-fn page(title: &str, content: &impl IsA<gtk::Widget>) -> adw::NavigationPage {
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
-    let clamp = adw::Clamp::builder()
-        .maximum_size(520)
+fn open(win: &Rc<Win>, page: Page) {
+    win.page.set(page);
+    let index = PAGES.iter().position(|(p, ..)| *p == page).unwrap_or(0);
+    win.sidebar.select(win.items.get(index));
+    let content = match page {
+        Page::State => state_page(win),
+        Page::Updates => updates_page(win),
+        Page::Repair => repair_page(win),
+        Page::Backups => restore::page(win),
+        Page::Hardware => hardware_page(win),
+    };
+    show(win, &content);
+}
+
+fn show(win: &Win, content: &gtk::Box) {
+    while let Some(child) = win.body.first_child() {
+        win.body.remove(&child);
+    }
+    content.add_css_class("q-page");
+    let scroll = gtk::ScrolledWindow::builder()
         .child(content)
-        .margin_top(6)
-        .margin_bottom(18)
-        .margin_start(14)
-        .margin_end(14)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
         .build();
-    view.set_content(Some(
-        &gtk::ScrolledWindow::builder()
-            .child(&clamp)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .build(),
-    ));
-    adw::NavigationPage::builder()
-        .title(title)
-        .child(&view)
-        .build()
+    win.body.append(&scroll);
 }
 
-fn column() -> gtk::Box {
-    gtk::Box::new(gtk::Orientation::Vertical, 14)
-}
-
-fn row(group: &adw::PreferencesGroup, icon: &str, title: &str, subtitle: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(theme::escape(title))
-        .subtitle(theme::escape(subtitle))
-        .build();
-    if !icon.is_empty() {
-        row.add_prefix(&gtk::Image::from_icon_name(icon));
+/// Tytuł, jedno zdanie pod nim i najwyżej jeden przycisk.
+fn head(title: &str, text: &str, action: Option<&gtk::Button>) -> gtk::Box {
+    let out = ui::row(12);
+    out.set_margin_bottom(6);
+    let words = ui::column(2);
+    words.set_hexpand(true);
+    let heading = ui::label(title, "cl-heading");
+    heading.set_wrap(true);
+    words.append(&heading);
+    let body = ui::label(text, "cl-body");
+    body.set_wrap(true);
+    words.append(&body);
+    out.append(&words);
+    if let Some(action) = action {
+        out.append(action);
     }
-    group.add(&row);
-    row
+    out
 }
 
-/// Przycisk na końcu wiersza.
-fn button(row: &adw::ActionRow, label: &str, class: Option<&str>) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .label(label)
-        .valign(gtk::Align::Center)
-        .build();
-    if let Some(class) = class {
-        button.add_css_class(class);
-    }
-    row.add_suffix(&button);
-    button
-}
-
-/// Wiersz, który coś otwiera po kliknięciu.
-fn link(
-    group: &adw::PreferencesGroup,
-    icon: &str,
-    title: &str,
-    subtitle: &str,
-    open: impl Fn() + 'static,
-) {
-    let row = row(group, icon, title, subtitle);
-    row.set_activatable(true);
-    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-    row.connect_activated(move |_| open());
+fn section(title: &str) -> gtk::Label {
+    ui::label(title, "cl-caps")
 }
 
 fn info(win: &Win, title: &str, body: &str) {
-    let dialog = adw::AlertDialog::new(Some(title), Some(body));
+    let dialog = AlertDialog::builder().heading(title).body(body).build();
     dialog.add_response("ok", "OK");
     dialog.present(Some(&win.window));
 }
 
 fn confirm(win: &Win, title: &str, body: &str, yes: &str, then: impl Fn() + 'static) {
-    let dialog = adw::AlertDialog::new(Some(title), Some(body));
-    dialog.add_responses(&[("no", "Anuluj"), ("yes", yes)]);
-    dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
-    dialog.connect_response(Some("yes"), move |_, _| then());
+    let dialog = AlertDialog::builder().heading(title).body(body).build();
+    dialog.add_response("no", "Anuluj");
+    dialog.add_response("yes", yes);
+    dialog.set_response_appearance("yes", ResponseAppearance::Suggested);
+    dialog.connect_response(None, move |_, response| {
+        if response == "yes" {
+            then();
+        }
+    });
     dialog.present(Some(&win.window));
 }
 
-fn helper(verb: &str) -> Vec<String> {
-    argv(&["pkexec", HELPER, verb])
+/// Jedno polecenie na liście kroków.
+#[derive(Clone)]
+struct Step {
+    title: &'static str,
+    command: Vec<String>,
 }
 
-fn argv(a: &[&str]) -> Vec<String> {
-    a.iter().map(|s| s.to_string()).collect()
+fn step(title: &'static str, command: &[&str]) -> Step {
+    Step {
+        title,
+        command: command.iter().map(|s| s.to_string()).collect(),
+    }
 }
 
-fn app_updates() -> Vec<Vec<String>> {
+fn helper(title: &'static str, verb: &str) -> Step {
+    step(title, &["pkexec", HELPER, verb])
+}
+
+fn system_step() -> Step {
+    helper("System", "upgrade")
+}
+
+fn app_updates() -> Vec<Step> {
     vec![
-        helper("apps-update"),
-        argv(&["flatpak", "update", "--noninteractive"]),
-        argv(&["amethyst", "update"]),
+        helper("Programy CrystalOS", "apps-update"),
+        step("Programy ze Sklepu", &["flatpak", "update", "--noninteractive"]),
+        step("Programy z plików", &["amethyst", "update"]),
     ]
 }
 
-/// Strona postępu. Cofnąć się można dopiero po zakończeniu, żeby nic nie przerwać przypadkiem.
-fn run(win: &Rc<Win>, title: &'static str, commands: Vec<Vec<String>>) {
+/// Ekran pracy: lista kroków, pasek i dziennik. Z niego wychodzi się dopiero po zakończeniu,
+/// żeby nic nie przerwać przypadkiem.
+fn run(win: &Rc<Win>, title: &'static str, steps: Vec<Step>) {
     if win.busy.replace(true) {
         return;
     }
-    let progress = TaskView::new();
-    progress.root.set_vexpand(true);
-    let done = gtk::Button::builder()
-        .label("Gotowe")
-        .halign(gtk::Align::Center)
-        .css_classes(["pill", "suggested-action"])
-        .visible(false)
+    let body = ui::column(14);
+    let heading = head(title, "Możesz dalej pracować.", None);
+    body.append(&heading);
+    let bar = gtk::ProgressBar::new();
+    body.append(&bar);
+    let list = ui::group();
+    let marks: Vec<gtk::Image> = steps
+        .iter()
+        .map(|s| {
+            let mark = gtk::Image::builder()
+                .css_classes(["q-mark"])
+                .valign(gtk::Align::Center)
+                .pixel_size(12)
+                .build();
+            ui::push(&list, &ui::item(Some(mark.upcast_ref()), s.title, "", None));
+            mark
+        })
+        .collect();
+    body.append(&list);
+    let log = gtk::TextView::builder()
+        .editable(false)
+        .monospace(true)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .css_classes(["q-log"])
         .build();
-    progress.root.append(&done);
-    let shown = page(title, &progress.root);
-    shown.set_can_pop(false);
-    win.nav.push(&shown);
-    let nav = win.nav.clone();
-    done.connect_clicked(move |_| {
-        nav.pop_to_tag("home");
-    });
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&log)
+        .min_content_height(160)
+        .css_classes(["cl-card"])
+        .build();
+    let details = gtk::Expander::builder()
+        .label("Szczegóły")
+        .child(&scroll)
+        .build();
+    body.append(&details);
+    let done = ui::button("Gotowe", Kind::Primary);
+    done.set_halign(gtk::Align::End);
+    done.set_visible(false);
+    body.append(&done);
+    show(win, &body);
     let w = win.clone();
-    shown.connect_hidden(move |_| refresh(&w));
+    done.connect_clicked(move |_| {
+        open(&w, Page::State);
+        refresh(&w);
+    });
+
     let win = win.clone();
     glib::spawn_future_local(async move {
+        // pasek pulsuje, bo polecenia nie mówią, ile im zostało
+        let pulse = {
+            let bar = bar.clone();
+            glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+                bar.pulse();
+                glib::ControlFlow::Continue
+            })
+        };
+        let buffer = log.buffer();
         let mut failed = None;
-        let steps = commands.len() as f64;
-        for (i, command) in commands.iter().enumerate() {
-            progress.set_step(&format!("{title}…"), i as f64 / steps);
+        for (step, mark) in steps.iter().zip(&marks) {
+            mark.add_css_class("now");
             let cancel = Cancel::default();
-            let rx = spawn(command, None, &cancel);
+            let rx = spawn(&step.command, None, &cancel);
             let mut skipped = false;
             while let Ok(event) = rx.recv().await {
                 match event {
                     Event::Line(line) => {
                         skipped |= line.starts_with("Nie pobrano:");
-                        progress.log(&line);
+                        let mut end = buffer.end_iter();
+                        buffer.insert(&mut end, &format!("{line}\n"));
                     }
                     Event::Exit(true) => break,
                     Event::Exit(false) => {
                         failed = Some(if skipped {
                             "Najnowsza wersja nie działa na tym komputerze, więc ją pominąłem."
                         } else {
-                            "Nie udało się. Zajrzyj do szczegółów poniżej."
+                            "Nie udało się. Zajrzyj do szczegółów."
                         });
                         break;
                     }
                 }
             }
+            mark.remove_css_class("now");
+            if failed.is_some() {
+                mark.add_css_class("failed");
+                break;
+            }
+            mark.add_css_class("done");
+            mark.set_icon_name(Some("object-select-symbolic"));
         }
-        progress.set_step(failed.unwrap_or("Gotowe!"), 1.0);
+        pulse.remove();
+        bar.set_fraction(1.0);
         if failed.is_some() {
-            progress.show_log();
+            details.set_expanded(true);
         }
+        heading.unparent();
+        body.prepend(&head(failed.map_or("Gotowe", |_| "Nie udało się"), failed.unwrap_or("Wszystko poszło dobrze."), None));
         win.busy.set(false);
-        shown.set_can_pop(true);
         done.set_visible(true);
     });
 }
 
-fn hero(win: &Win, badge: &str, class: &str, title: &str, subtitle: &str) -> gtk::Box {
-    while let Some(child) = win.hero.first_child() {
-        win.hero.remove(&child);
-    }
-    let b = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .css_classes(["q-hero"])
-        .build();
-    let overlay = gtk::Overlay::builder().halign(gtk::Align::Center).build();
-    let aksel = gtk::Image::builder().pixel_size(150).build();
+fn aksel() -> gtk::Image {
+    let image = gtk::Image::builder().pixel_size(84).build();
     if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_static(AKSEL)) {
-        aksel.set_paintable(Some(&texture));
+        image.set_paintable(Some(&texture));
     }
-    overlay.set_child(Some(&aksel));
-    let mark: gtk::Widget = if badge.is_empty() {
-        adw::Spinner::new().upcast()
-    } else {
-        gtk::Image::from_icon_name(badge).upcast()
-    };
-    mark.add_css_class("q-badge");
-    if !class.is_empty() {
-        mark.add_css_class(class);
-    }
-    mark.set_halign(gtk::Align::End);
-    mark.set_valign(gtk::Align::End);
-    overlay.add_overlay(&mark);
-    b.append(&overlay);
-    for (text, class) in [(title, "q-title"), (subtitle, "dim-label")] {
-        b.append(
-            &gtk::Label::builder()
-                .label(text)
-                .wrap(true)
-                .justify(gtk::Justification::Center)
-                .css_classes([class])
-                .build(),
-        );
-    }
-    win.hero.append(&b);
-    b
-}
-
-fn main_button(parent: &gtk::Box, label: &str, primary: bool, clicked: impl Fn() + 'static) {
-    let button = gtk::Button::builder()
-        .label(label)
-        .halign(gtk::Align::Center)
-        .margin_top(8)
-        .css_classes(["pill", "q-main"])
-        .build();
-    if primary {
-        button.add_css_class("suggested-action");
-    }
-    button.connect_clicked(move |_| clicked());
-    parent.append(&button);
+    image
 }
 
 /// Czyta stan i sprawdza aktualizacje w tle; okno jest widoczne od razu.
 fn refresh(win: &Rc<Win>) {
     let generation = win.generation.get() + 1;
     win.generation.set(generation);
-    hero(win, "", "", "Sprawdzam…", "To potrwa tylko chwilę.");
+    win.checking.set(true);
+    if !win.busy.get() {
+        open(win, win.page.get());
+    }
     let win = win.clone();
     glib::spawn_future_local(async move {
         let result = gio::spawn_blocking(|| {
@@ -351,199 +408,271 @@ fn refresh(win: &Rc<Win>) {
         if win.generation.get() != generation {
             return;
         }
-        show_state(&win, status, check);
+        match status {
+            Ok(status) => {
+                win.error.replace(None);
+                win.status.replace(status);
+            }
+            Err(e) => {
+                win.error.replace(Some(e));
+            }
+        }
+        win.check.replace(check);
+        win.checking.set(false);
+        win.checked_at.replace(
+            glib::DateTime::now_local()
+                .and_then(|t| t.format("%H:%M"))
+                .map(|t| format!("Sprawdzone o {t}."))
+                .unwrap_or_default(),
+        );
+        let count = pending(&win);
+        let badge = (count > 0).then(|| count.to_string());
+        win.items[1].set_badge(badge.as_deref());
+        if !win.busy.get() {
+            open(&win, win.page.get());
+        }
     });
 }
 
-fn show_state(win: &Rc<Win>, status: Result<Status, String>, check: Option<system::Check>) {
-    let again = {
-        let w = win.clone();
-        move || refresh(&w)
-    };
-    let status = match status {
-        Ok(status) => status,
-        Err(e) => {
-            let b = hero(
-                win,
-                "dialog-warning-symbolic",
-                "warn",
-                "Nie mogę sprawdzić systemu",
-                &e,
-            );
-            return main_button(&b, "Spróbuj ponownie", false, again);
-        }
-    };
-    let staged = status.staged().is_some();
-    let blocked = Path::new(BLOCKED).exists() && !status.extra_packages().is_empty();
-    *win.status.borrow_mut() = status;
-    let w = win.clone();
+/// Ile rzeczy czeka na pobranie.
+fn pending(win: &Win) -> usize {
+    let staged = win.status.borrow().staged().is_some();
+    win.check.borrow().as_ref().map_or(0, |c| {
+        c.apps.len() + usize::from(c.system == SystemUpdate::Available && !staged)
+    })
+}
 
-    if blocked {
-        let b = hero(
-            win,
-            "dialog-warning-symbolic",
-            "warn",
-            "Aktualizacja utknęła",
-            "Blokuje ją któryś z doinstalowanych pakietów.",
-        );
-        return main_button(&b, "Napraw", true, move || remove_blocking(&w));
+fn update_all(win: &Rc<Win>) {
+    let mut steps = app_updates();
+    let due = win.check.borrow().as_ref().is_some_and(|c| c.system == SystemUpdate::Available)
+        && win.status.borrow().staged().is_none();
+    // bez niczego do pobrania to „Zaktualizuj mimo to”, więc system też
+    if due || pending(win) == 0 {
+        steps.insert(0, system_step());
     }
-    let Some(check) = check else {
-        let b = hero(
-            win,
-            "dialog-warning-symbolic",
-            "warn",
-            "Nie mogę sprawdzić aktualizacji",
-            "Sprawdź, czy komputer ma internet.",
-        );
-        return main_button(&b, "Spróbuj ponownie", false, again);
+    run(win, "Aktualizuję", steps);
+}
+
+fn reboot(win: &Rc<Win>) {
+    let w = win.clone();
+    confirm(win, "Uruchomić ponownie?", "Najpierw zapisz swoją pracę.", "Uruchom ponownie", move || {
+        run(&w, "Uruchamiam ponownie", vec![step("Restart", &["systemctl", "reboot"])])
+    });
+}
+
+/// Duży pas z Akselem: czy wszystko gra, a jeśli nie, co zrobić.
+fn banner(win: &Rc<Win>) -> gtk::Box {
+    let make = |title: &str, text: &str, tone: &str, label: &str, primary: bool, clicked: fn(&Rc<Win>)| {
+        let button = ui::button(label, if primary { Kind::Primary } else { Kind::Tonal });
+        let w = win.clone();
+        button.connect_clicked(move |_| clicked(&w));
+        ui::hero(&aksel(), title, text, tone, Some(&button))
     };
-    // Pobrana już wersja nie jest „do pobrania”, czeka tylko na restart.
-    let system = check.system == SystemUpdate::Available && !staged;
-    if system || check.apps > 0 {
-        let what = match (system, check.apps) {
-            (true, 0) => "Nowa wersja systemu.".to_string(),
-            (true, n) => format!("System i programy: {n}."),
-            (false, n) => format!("Programy do zaktualizowania: {n}."),
-        };
-        let b = hero(
-            win,
-            "folder-download-symbolic",
-            "",
-            "Mam dla Ciebie nowości",
-            &format!("{what} Możesz dalej pracować."),
-        );
-        return main_button(&b, "Aktualizuj wszystko", true, move || {
-            let mut commands = app_updates();
-            if system {
-                commands.insert(0, helper("upgrade"));
-            }
-            run(&w, "Aktualizuję", commands);
-        });
+    if win.checking.get() {
+        let spinner = gtk::Spinner::builder().spinning(true).valign(gtk::Align::Center).build();
+        let out = ui::hero(&aksel(), "Sprawdzam…", "To potrwa tylko chwilę.", "", None);
+        out.append(&spinner);
+        return out;
+    }
+    let again: fn(&Rc<Win>) = refresh;
+    if let Some(e) = win.error.borrow().as_deref() {
+        return make("Nie mogę sprawdzić systemu", e, "warn", "Spróbuj ponownie", false, again);
+    }
+    let staged = win.status.borrow().staged().is_some();
+    if Path::new(BLOCKED).exists() && !win.status.borrow().extra_packages().is_empty() {
+        return make("Aktualizacja utknęła", "Blokuje ją któryś z doinstalowanych pakietów.", "warn", "Napraw", true, remove_blocking);
+    }
+    let count = pending(win);
+    let check = win.check.borrow();
+    let Some(check) = check.as_ref() else {
+        return make("Nie mogę sprawdzić aktualizacji", "Sprawdź, czy komputer ma internet.", "warn", "Spróbuj ponownie", false, again);
+    };
+    if count > 0 {
+        return make("Mam dla Ciebie nowości", &format!("Do pobrania: {count}. Możesz dalej pracować."), "", "Zobacz", true, |w| open(w, Page::Updates));
     }
     if staged {
-        let b = hero(
-            win,
-            "system-reboot-symbolic",
-            "",
-            "Prawie gotowe",
-            "Nowa wersja zacznie działać po ponownym uruchomieniu.",
-        );
-        return main_button(&b, "Uruchom ponownie", true, move || {
-            confirm(
-                &w,
-                "Uruchomić ponownie?",
-                "Najpierw zapisz swoją pracę.",
-                "Uruchom ponownie",
-                {
-                    let w = w.clone();
-                    move || {
-                        run(
-                            &w,
-                            "Uruchamiam ponownie",
-                            vec![argv(&["systemctl", "reboot"])],
-                        )
-                    }
-                },
-            );
-        });
+        return make("Prawie gotowe", "Nowa wersja zacznie działać po ponownym uruchomieniu.", "", "Uruchom ponownie", true, reboot);
     }
-    let time = glib::DateTime::now_local()
-        .and_then(|t| t.format("%H:%M"))
-        .map(|t| format!("Sprawdzone o {t}."))
-        .unwrap_or_default();
     let note = if Path::new(FAILURE).exists() {
         "Ostatnia aktualizacja się nie udała, więc wróciłem do poprzedniej wersji.".to_string()
     } else if check.system == SystemUpdate::Skipped {
         "Pomijam wersję, która tu nie działała. Czekam na poprawioną.".to_string()
     } else {
-        time
+        format!("{} Nie musisz nic robić.", win.checked_at.borrow())
     };
-    let b = hero(win, "object-select-symbolic", "ok", "Wszystko gra!", &note);
-    main_button(&b, "Sprawdź ponownie", false, again);
+    make("Wszystko gra", &note, "ok", "Sprawdź ponownie", false, again)
 }
 
-fn home(win: &Rc<Win>) -> adw::NavigationPage {
-    let body = column();
-    body.append(&win.hero);
-    let broken: Vec<_> = system::devices(Path::new("/sys/bus/pci/devices"))
-        .into_iter()
-        .filter(|d| d.driver.is_none())
-        .collect();
-    let group = adw::PreferencesGroup::new();
+fn state_mark(text: &str, ok: bool) -> gtk::Widget {
+    ui::label(text, if ok { "cl-ok" } else { "cl-dim" }).upcast()
+}
+
+/// Wiersz, który prowadzi do innego działu.
+fn jump(win: &Rc<Win>, group: &gtk::Box, icon: &str, color: &str, title: &str, text: &str, page: Page) {
+    let row = ui::link(Some(ui::tile(icon, color, 30).upcast_ref()), title, text);
     let w = win.clone();
-    if !broken.is_empty() {
-        link(
-            &group,
-            "dialog-warning-symbolic",
-            "Coś w komputerze nie działa",
-            "Brakuje sterownika",
-            move || {
-                w.nav.push(&hardware_page(&w));
-            },
-        );
+    row.connect_clicked(move |_| open(&w, page));
+    ui::push(group, &row);
+}
+
+fn state_page(win: &Rc<Win>) -> gtk::Box {
+    let body = ui::column(14);
+    body.append(&banner(win));
+
+    let group = ui::group();
+    let status = win.status.borrow();
+    let version = status.booted().map_or_else(|| "Nieznana wersja".to_string(), describe);
+    let current = !win.checking.get() && win.check.borrow().is_some() && pending(win) == 0 && status.staged().is_none();
+    let tail = current.then(|| state_mark("Aktualny", true));
+    let row = ui::item(Some(ui::tile("folder-download-symbolic", "green", 30).upcast_ref()), "System", &version, tail.as_ref());
+    if let Some(d) = status.booted() {
+        row.set_tooltip_text(Some(d.image()));
     }
-    // Ekran pierwszego startu po „Nie przypominaj” nie pokazuje się sam; stąd można do niego wrócić.
-    let pending = std::process::Command::new(FIRSTBOOT)
-        .arg("--pending")
-        .status()
-        .is_ok_and(|s| s.success());
-    if pending {
-        link(
-            &group,
-            "folder-download-symbolic",
-            "Dokończ instalację",
-            "Nie wszystko z instalatora jest pobrane",
-            || {
-                // Odbiornik można porzucić: wątek i tak doczeka końca procesu.
-                drop(spawn(&argv(&[FIRSTBOOT]), None, &Cancel::default()));
-            },
-        );
+    ui::push(&group, &row);
+    if let Some(d) = status.staged() {
+        let tail = state_mark("Czeka na restart", false);
+        ui::push(&group, &ui::item(Some(ui::tile("system-reboot-symbolic", "orange", 30).upcast_ref()), "Nowa wersja", &describe(d), Some(&tail)));
     }
-    let w = win.clone();
-    link(
-        &group,
-        "help-browser-symbolic",
-        "Coś nie działa?",
-        "Pomogę to naprawić",
-        move || {
-            w.nav.push(&help_page(&w));
-        },
-    );
-    let w = win.clone();
-    link(
-        &group,
-        "preferences-system-symbolic",
-        "Zaawansowane",
-        "Wersje, sterowniki, naprawy",
-        move || {
-            w.nav.push(&advanced_page(&w));
-        },
-    );
+    let snapshots = restore::found();
+    let latest = snapshots.first().map_or_else(|| "Jeszcze nie ma".to_string(), |s| format!("Ostatnia: {}", s.date));
+    jump(win, &group, "document-open-recent-symbolic", "violet", "Kopia plików", &latest, Page::Backups);
+    let broken = broken_devices();
+    let text = if broken == 0 { "Sterowniki działają" } else { "Coś nie ma sterownika" };
+    jump(win, &group, "computer-symbolic", if broken == 0 { "gray" } else { "orange" }, "Sprzęt", text, Page::Hardware);
     body.append(&group);
-    let page = page("Quartz", &body);
-    page.set_tag(Some("home"));
-    page
+
+    // Ekran pierwszego startu po „Nie przypominaj” nie pokazuje się sam; stąd można do niego wrócić.
+    let pending = std::process::Command::new(FIRSTBOOT).arg("--pending").status().is_ok_and(|s| s.success());
+    let extra = status.extra_packages();
+    let failure = std::fs::read_to_string(FAILURE).ok();
+    if pending || !extra.is_empty() || failure.is_some() {
+        let more = ui::group();
+        if pending {
+            let row = ui::link(Some(ui::tile("folder-download-symbolic", "orange", 30).upcast_ref()), "Dokończ instalację", "Nie wszystko z instalatora jest pobrane");
+            row.connect_clicked(|_| {
+                // Odbiornik można porzucić: wątek i tak doczeka końca procesu.
+                drop(spawn(&[FIRSTBOOT.to_string()], None, &Cancel::default()));
+            });
+            ui::push(&more, &row);
+        }
+        if !extra.is_empty() {
+            ui::push(&more, &ui::item(None, "Doinstalowane pakiety", &extra.join(", "), None));
+        }
+        if let Some(failure) = failure {
+            ui::push(&more, &ui::item(None, "Cofnięta aktualizacja", failure.trim(), None));
+        }
+        body.append(&more);
+    }
+    body
+}
+
+fn updates_page(win: &Rc<Win>) -> gtk::Box {
+    let body = ui::column(10);
+    let count = pending(win);
+    let staged = win.status.borrow().staged().map(describe);
+    let button = |label: &str, kind, clicked: fn(&Rc<Win>)| {
+        let b = ui::button(label, kind);
+        let w = win.clone();
+        b.connect_clicked(move |_| clicked(&w));
+        b
+    };
+    if win.checking.get() {
+        body.append(&head("Aktualizacje", "Sprawdzam, co jest nowego…", None));
+        body.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).build());
+        return body;
+    }
+    let check = win.check.borrow();
+    let Some(check) = check.as_ref() else {
+        body.append(&head("Aktualizacje", "Nie mogę sprawdzić. Czy komputer ma internet?", Some(&button("Spróbuj ponownie", Kind::Tonal, refresh))));
+        return body;
+    };
+    if count > 0 {
+        body.append(&head("Aktualizacje", &format!("Do pobrania: {count}"), Some(&button("Aktualizuj wszystko", Kind::Primary, update_all))));
+    } else if staged.is_some() {
+        body.append(&head("Aktualizacje", "Pobrane. Zadziałają po restarcie.", Some(&button("Uruchom ponownie", Kind::Primary, reboot))));
+    } else {
+        body.append(&head("Aktualizacje", "Masz najnowsze wersje.", Some(&button("Sprawdź ponownie", Kind::Tonal, refresh))));
+    }
+    if check.system == SystemUpdate::Available && staged.is_none() {
+        body.append(&section("System"));
+        let group = ui::group();
+        ui::push(&group, &ui::item(Some(ui::tile("folder-download-symbolic", "green", 36).upcast_ref()), "Nowa wersja CrystalOS", "System i programy wbudowane", None));
+        body.append(&group);
+    }
+    if !check.apps.is_empty() {
+        body.append(&section("Programy"));
+        let group = ui::group();
+        for app in &check.apps {
+            let size = ui::label(&app.size, "cl-dim");
+            ui::push(&group, &ui::item(Some(ui::tile("view-grid-symbolic", "blue", 36).upcast_ref()), &app.name, "", Some(size.upcast_ref())));
+        }
+        body.append(&group);
+    }
+    let note = ui::label("Coś pójdzie nie tak? Zawsze wrócisz do poprzedniej wersji.", "cl-dim");
+    note.set_wrap(true);
+    note.set_margin_top(6);
+    body.append(&note);
+    let links = ui::row(8);
+    let back = button("Wróć do poprzedniej wersji", Kind::Tonal, rollback);
+    back.add_css_class("small");
+    links.append(&back);
+    if count == 0 {
+        let force = button("Zaktualizuj mimo to", Kind::Ghost, update_all);
+        force.add_css_class("small");
+        links.append(&force);
+    }
+    body.append(&links);
+    body
+}
+
+/// Ikona, kolor, tytuł, podpis i działanie karty naprawy.
+type Card = (&'static str, &'static str, &'static str, &'static str, fn(&Rc<Win>));
+
+fn repair_page(win: &Rc<Win>) -> gtk::Box {
+    let body = ui::column(14);
+    body.append(&head("Co nie działa?", "Wybierz, a ja sprawdzę. Zanim coś zmienię, zapytam.", None));
+    let grid = gtk::Grid::builder().column_spacing(12).row_spacing(12).column_homogeneous(true).build();
+    let cards: [Card; 5] = [
+        ("edit-undo-symbolic", "blue", "Zepsuło się po aktualizacji", "Wróć do poprzedniej wersji", rollback),
+        ("network-wireless-symbolic", "green", "Wi-Fi albo obraz", "Sprawdzę sterowniki", |w| open(w, Page::Hardware)),
+        ("video-display-symbolic", "violet", "Pulpit wygląda dziwnie", "Przywróć domyślny, z kopią", reset_desktop),
+        ("text-x-generic-symbolic", "gray", "Zniknął plik", "Odzyskaj z kopii", |w| open(w, Page::Backups)),
+        ("preferences-system-symbolic", "orange", "Coś innego", "Sprawdzę cały system", check_health),
+    ];
+    for (i, (icon, color, title, text, clicked)) in cards.into_iter().enumerate() {
+        let inner = ui::column(6);
+        let tile = ui::tile(icon, color, 40);
+        tile.set_halign(gtk::Align::Start);
+        inner.append(&tile);
+        let name = ui::label(title, "cl-name");
+        name.set_wrap(true);
+        name.set_vexpand(true);
+        name.set_valign(gtk::Align::End);
+        inner.append(&name);
+        let sub = ui::label(text, "cl-dim");
+        sub.set_wrap(true);
+        inner.append(&sub);
+        let card = gtk::Button::builder().child(&inner).css_classes(["cl-card", "q-choice"]).build();
+        let w = win.clone();
+        card.connect_clicked(move |_| clicked(&w));
+        grid.attach(&card, (i % 3) as i32, (i / 3) as i32, 1, 1);
+    }
+    body.append(&grid);
+    body
 }
 
 fn rollback(win: &Rc<Win>) {
     let previous = win.status.borrow().previous().map(describe);
     let Some(previous) = previous else {
-        return info(
-            win,
-            "Nie ma do czego wracać",
-            "Na tym komputerze nie ma wcześniejszej wersji systemu.",
-        );
+        return info(win, "Nie ma do czego wracać", "Na tym komputerze nie ma wcześniejszej wersji systemu.");
     };
     let w = win.clone();
     confirm(
         win,
         "Wrócić do poprzedniej wersji?",
-        &format!(
-            "System wróci do wersji {previous} po ponownym uruchomieniu. Twoje pliki zostają."
-        ),
+        &format!("System wróci do wersji {previous} po ponownym uruchomieniu. Twoje pliki zostają."),
         "Wróć",
-        move || run(&w, "Przywracam poprzednią wersję", vec![helper("rollback")]),
+        move || run(&w, "Przywracam poprzednią wersję", vec![helper("Poprzednia wersja", "rollback")]),
     );
 }
 
@@ -557,14 +686,7 @@ fn reset_desktop(win: &Rc<Win>) {
         move || {
             let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
             match system::reset_desktop(&glib::user_config_dir(), Path::new(SKEL), stamp) {
-                Ok(Some(backup)) => info(
-                    &w,
-                    "Przywrócono",
-                    &format!(
-                        "Wyloguj się, żeby zobaczyć zmiany. Kopia: {}",
-                        backup.display()
-                    ),
-                ),
+                Ok(Some(backup)) => info(&w, "Przywrócono", &format!("Wyloguj się, żeby zobaczyć zmiany. Kopia: {}", backup.display())),
                 Ok(None) => info(&w, "Nic do zrobienia", "Pulpit ma już ustawienia domyślne."),
                 Err(e) => info(&w, "Nie udało się", &e.to_string()),
             }
@@ -578,16 +700,14 @@ fn remove_blocking(win: &Rc<Win>) {
     confirm(
         win,
         "Usunąć doinstalowane pakiety?",
-        &format!(
-            "Znikną: {list}. Twoje pliki zostają, a pakiety możesz potem zainstalować ponownie."
-        ),
+        &format!("Znikną: {list}. Twoje pliki zostają, a pakiety możesz potem zainstalować ponownie."),
         "Usuń i zaktualizuj",
-        move || run(&w, "Aktualizuję system", vec![helper("upgrade-clean")]),
+        move || run(&w, "Aktualizuję system", vec![helper("System", "upgrade-clean")]),
     );
 }
 
 fn check_health(win: &Rc<Win>) {
-    run(win, "Sprawdzam system", vec![argv(&[HEALTH])]);
+    run(win, "Sprawdzam system", vec![step("Biblioteki, pulpit i ekran logowania", &[HEALTH])]);
 }
 
 /// Najpierw tylko sprawdzenie; instalacja sterowników sprzętu wymaga osobnej zgody.
@@ -618,127 +738,51 @@ fn check_firmware(win: &Rc<Win>) {
                     "Podłącz zasilacz i nie wyłączaj komputera w trakcie. Część zmian zadziała po restarcie.",
                     "Zainstaluj",
                     move || {
-                        run(
-                            &w,
-                            "Aktualizuję sprzęt",
-                            vec![argv(&[
-                                "fwupdmgr",
-                                "update",
-                                "--assume-yes",
-                                "--no-reboot-check",
-                            ])],
-                        );
+                        run(&w, "Aktualizuję sprzęt", vec![step("Oprogramowanie urządzeń", &["fwupdmgr", "update", "--assume-yes", "--no-reboot-check"])]);
                     },
                 );
             }
             // 2 to dla fwupdmgr „nie ma nic do zrobienia”
-            Some(2) => info(
-                &win,
-                "Sprzęt jest aktualny",
-                "Producenci nie mają nic nowego.",
-            ),
-            _ => info(
-                &win,
-                "Nie udało się sprawdzić",
-                "Ten komputer może nie obsługiwać takich aktualizacji.",
-            ),
+            Some(2) => info(&win, "Sprzęt jest aktualny", "Producenci nie mają nic nowego."),
+            _ => info(&win, "Nie udało się sprawdzić", "Ten komputer może nie obsługiwać takich aktualizacji."),
         }
     });
 }
 
-fn help_page(win: &Rc<Win>) -> adw::NavigationPage {
-    let body = column();
-    let group = adw::PreferencesGroup::builder()
-        .title("Co się dzieje?")
-        .build();
-    let w = win.clone();
-    link(
-        &group,
-        "edit-undo-symbolic",
-        "Po aktualizacji coś się zepsuło",
-        "Wróć do poprzedniej wersji",
-        move || rollback(&w),
-    );
-    let w = win.clone();
-    link(
-        &group,
-        "network-wireless-symbolic",
-        "Nie działa Wi-Fi albo obraz",
-        "Sprawdzę sterowniki",
-        move || {
-            w.nav.push(&hardware_page(&w));
-        },
-    );
-    let w = win.clone();
-    link(
-        &group,
-        "preferences-desktop-wallpaper-symbolic",
-        "Pulpit wygląda dziwnie",
-        "Przywróć domyślny, z kopią",
-        move || reset_desktop(&w),
-    );
-    let w = win.clone();
-    link(
-        &group,
-        "document-revert-symbolic",
-        "Zniknął albo zepsuł się plik",
-        "Przywróć z codziennej kopii",
-        move || restore::open(&w),
-    );
-    let w = win.clone();
-    link(
-        &group,
-        "help-browser-symbolic",
-        "Coś innego",
-        "Sprawdzę cały system",
-        move || check_health(&w),
-    );
-    body.append(&group);
-    body.append(
-        &gtk::Label::builder()
-            .label("Zanim cokolwiek zmienię, zapytam. Twoje pliki zostają.")
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build(),
-    );
-    page("Pomoc", &body)
+fn broken_devices() -> usize {
+    system::devices(Path::new("/sys/bus/pci/devices"))
+        .iter()
+        .filter(|d| d.driver.is_none())
+        .count()
 }
 
-fn hardware_page(win: &Rc<Win>) -> adw::NavigationPage {
-    let body = column();
-    let group = adw::PreferencesGroup::builder()
-        .title("Twój sprzęt")
-        .build();
+fn hardware_page(win: &Rc<Win>) -> gtk::Box {
+    let body = ui::column(14);
+    let text = if broken_devices() == 0 { "Wszystkie urządzenia mają sterowniki." } else { "Któreś urządzenie nie ma sterownika." };
+    body.append(&head("Sprzęt", text, None));
+    let group = ui::group();
     for d in system::devices(Path::new("/sys/bus/pci/devices")) {
-        let kind = match d.class {
-            Class::Graphics => "Karta graficzna",
-            Class::Network => "Karta sieciowa",
+        let (kind, icon) = match d.class {
+            Class::Graphics => ("Karta graficzna", "video-display-symbolic"),
+            Class::Network => ("Karta sieciowa", "network-wireless-symbolic"),
         };
         let advice = d.advice();
-        let text = advice.map_or_else(|| "Działa".to_string(), str::to_string);
-        let icon = if advice.is_some() {
-            "dialog-warning-symbolic"
-        } else {
-            "object-select-symbolic"
-        };
-        let r = row(&group, icon, &format!("{kind} {}", d.vendor_name()), &text);
-        r.set_tooltip_text(Some(&format!(
-            "{:04x}:{:04x}, sterownik: {}",
-            d.vendor,
-            d.product,
-            d.driver.as_deref().unwrap_or("brak")
-        )));
+        let tail = advice.is_none().then(|| state_mark("Działa", true));
+        let row = ui::item(
+            Some(ui::tile(icon, if advice.is_some() { "orange" } else { "green" }, 36).upcast_ref()),
+            &format!("{kind} {}", d.vendor_name()),
+            advice.unwrap_or(""),
+            tail.as_ref(),
+        );
+        row.set_tooltip_text(Some(&format!("{:04x}:{:04x}, sterownik: {}", d.vendor, d.product, d.driver.as_deref().unwrap_or("brak"))));
+        ui::push(&group, &row);
     }
+    let firmware = ui::link(Some(ui::tile("computer-symbolic", "gray", 36).upcast_ref()), "Aktualizacje od producenta", "BIOS i urządzenia");
     let w = win.clone();
-    link(
-        &group,
-        "software-update-available-symbolic",
-        "Aktualizacje od producenta",
-        "BIOS i urządzenia",
-        move || check_firmware(&w),
-    );
+    firmware.connect_clicked(move |_| check_firmware(&w));
+    ui::push(&group, &firmware);
     body.append(&group);
-    page("Sprzęt", &body)
+    body
 }
 
 fn describe(d: &system::Deployment) -> String {
@@ -750,80 +794,4 @@ fn describe(d: &system::Deployment) -> String {
         Some(date) => format!("{} z {date}", d.version),
         None => d.version.clone(),
     }
-}
-
-fn advanced_page(win: &Rc<Win>) -> adw::NavigationPage {
-    let body = column();
-    let system_group = adw::PreferencesGroup::builder().title("System").build();
-    {
-        let status = win.status.borrow();
-        if let Some(d) = status.booted() {
-            // Adres obrazu jest dla obsługi technicznej, nie do czytania: zostaje w podpowiedzi.
-            row(&system_group, "", "Zainstalowana wersja", &describe(d))
-                .set_tooltip_text(Some(d.image()));
-        }
-        if let Some(d) = status.staged() {
-            row(&system_group, "", "Czeka na restart", &describe(d));
-        }
-        let extra = status.extra_packages();
-        if !extra.is_empty() {
-            row(
-                &system_group,
-                "",
-                "Doinstalowane pakiety",
-                &extra.join(", "),
-            );
-        }
-    }
-    if let Ok(failure) = std::fs::read_to_string(FAILURE) {
-        row(
-            &system_group,
-            "dialog-warning-symbolic",
-            "Cofnięta aktualizacja",
-            failure.trim(),
-        );
-    }
-    body.append(&system_group);
-
-    let actions = adw::PreferencesGroup::builder().title("Działania").build();
-    let w = win.clone();
-    link(
-        &actions,
-        "software-update-available-symbolic",
-        "Zaktualizuj wszystko teraz",
-        "System i programy",
-        move || {
-            let mut commands = app_updates();
-            commands.insert(0, helper("upgrade"));
-            run(&w, "Aktualizuję", commands);
-        },
-    );
-    let w = win.clone();
-    link(
-        &actions,
-        "edit-undo-symbolic",
-        "Wróć do poprzedniej wersji",
-        "Zadziała po restarcie",
-        move || rollback(&w),
-    );
-    let w = win.clone();
-    link(
-        &actions,
-        "computer-symbolic",
-        "Sprzęt i sterowniki",
-        "Karty i oprogramowanie urządzeń",
-        move || {
-            w.nav.push(&hardware_page(&w));
-        },
-    );
-    let w = win.clone();
-    link(
-        &actions,
-        "emblem-ok-symbolic",
-        "Sprawdź system",
-        "Biblioteki, pulpit i ekran logowania",
-        move || check_health(&w),
-    );
-    body.append(&actions);
-    page("Zaawansowane", &body)
 }

@@ -1,0 +1,10 @@
+/* Tylko układ Quartz; kolory i kształty daje Calcite. */
+.q-page { padding: 0 36px 24px 28px; }
+.q-choice { padding: 16px; min-height: 108px; }
+.q-day { min-width: 44px; padding: 8px 6px; border-radius: 10px; background: none; border: none; box-shadow: none; }
+.q-day:checked { background: alpha(@accent_color, 0.18); }
+.q-mark { min-width: 20px; min-height: 20px; border-radius: 999px; border: 2px solid alpha(currentColor, 0.18); }
+.q-mark.done { border-color: #2fbd78; background: #2fbd78; color: #ffffff; }
+.q-mark.now { border-color: @cl_accent; }
+.q-mark.failed { border-color: #ff6b61; background: #ff6b61; }
+.q-log { font-family: monospace; font-size: 11px; }

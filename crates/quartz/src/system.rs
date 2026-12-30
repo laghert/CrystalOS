@@ -193,7 +193,27 @@ pub fn compare(booted: &str, remote: &str, bad: &str) -> SystemUpdate {
 pub struct Check {
     pub system: SystemUpdate,
     /// Flatpaki, dla których czeka nowa wersja.
-    pub apps: usize,
+    pub apps: Vec<App>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct App {
+    pub name: String,
+    /// Rozmiar do pobrania tak, jak podaje go flatpak; może być pusty.
+    pub size: String,
+}
+
+pub fn parse_apps(text: &str) -> Vec<App> {
+    text.lines()
+        .filter_map(|line| {
+            let mut columns = line.split('\t');
+            let name = columns.next()?.trim();
+            (!name.is_empty()).then(|| App {
+                name: name.to_string(),
+                size: columns.next().unwrap_or_default().trim().to_string(),
+            })
+        })
+        .collect()
 }
 
 fn output(program: &str, args: &[&str]) -> Option<String> {
@@ -236,11 +256,11 @@ pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
     };
     let apps = output(
         "flatpak",
-        &["remote-ls", "--updates", "--app", "--columns=application"],
+        &["remote-ls", "--updates", "--app", "--columns=name,download-size"],
     )?;
     Some(Check {
         system,
-        apps: apps.lines().filter(|l| !l.is_empty()).count(),
+        apps: parse_apps(&apps),
     })
 }
 
@@ -399,6 +419,14 @@ mod tests {
             Some("ghcr.io/laghert/crystalos:crystalde")
         );
         assert_eq!(Deployment::default().remote_image(), None);
+    }
+
+    #[test]
+    fn app_updates_have_names_and_sizes() {
+        let apps = parse_apps("Discord\t57,1 MB\n\nGIMP\n");
+        assert_eq!(apps.len(), 2);
+        assert_eq!((apps[0].name.as_str(), apps[0].size.as_str()), ("Discord", "57,1 MB"));
+        assert_eq!(apps[1].size, "");
     }
 
     #[test]

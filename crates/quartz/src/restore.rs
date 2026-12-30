@@ -1,47 +1,111 @@
 //! Przywracanie plików z codziennych migawek. Migawka to zwykłe katalogi tylko do odczytu z
 //! zachowanymi prawami, więc własne pliki kopiuje się bez uprawnień roota.
 
-use crate::{Win, button, page, row, system};
-use adw::prelude::*;
-use crystalos_ui::theme;
+use crate::{Win, head, info, system};
+use calcite::dialog::{AlertDialog, ResponseAppearance};
+use calcite::ui::{self, Kind};
+use gtk::prelude::*;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const SNAPSHOTS: &str = "/var/home/.snapshots";
 /// Tu trafiają kopie: obok oryginałów, nigdy na nich.
 const RESTORED: &str = "Przywrócone";
+/// Tyle dni mieści się na osi.
+const DAYS: usize = 7;
 
-pub fn open(win: &Rc<Win>) {
+pub fn found() -> Vec<system::Snapshot> {
     let root = std::env::var_os("CRYSTALOS_SNAPSHOTS").map_or_else(|| PathBuf::from(SNAPSHOTS), PathBuf::from);
-    let home = gtk::glib::home_dir();
-    let prefs = adw::PreferencesPage::new();
-    let group = adw::PreferencesGroup::builder()
-        .title("Migawki")
-        .description("Codzienne kopie Twoich plików, najnowsze na górze. Kopie trafiają do folderu „Przywrócone” i niczego nie nadpisują. Migawki nie chronią przed awarią dysku.")
-        .build();
-    prefs.add(&group);
-    let found = system::snapshots(&root, &home);
-    if found.is_empty() {
-        row(&group, "", "Nie ma jeszcze migawek", "Powstają raz dziennie. Nie ma ich, gdy katalog domowy jest na osobnej partycji innej niż Btrfs z instalatora.");
+    system::snapshots(&root, &gtk::glib::home_dir())
+}
+
+pub fn page(win: &Rc<Win>) -> gtk::Box {
+    let body = ui::column(14);
+    body.append(&head("Kopie plików", "Robią się same, raz dziennie. Nie chronią przed awarią dysku.", None));
+    let mut snapshots = found();
+    if snapshots.is_empty() {
+        body.append(&ui::empty_state(
+            "document-open-recent-symbolic",
+            "Nie ma jeszcze kopii",
+            "Powstają raz dziennie. Nie ma ich, gdy katalog domowy jest na osobnej partycji innej niż Btrfs z instalatora.",
+        ));
+        return body;
     }
-    for snapshot in found {
-        let r = row(&group, "", &snapshot.date, "");
-        let (w, s) = (win.clone(), snapshot.clone());
-        button(&r, "Przeglądaj", Some("flat")).connect_clicked(move |_| {
-            let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(&s.home)));
-            let w2 = w.clone();
-            launcher.launch(Some(&w.window), gtk::gio::Cancellable::NONE, move |result| {
-                if let Err(e) = result {
-                    tell(&w2, "Nie udało się otworzyć", e.message(), None);
-                }
-            });
-        });
-        for (label, folders) in [("Pliki…", false), ("Folder…", true)] {
-            let (w, s) = (win.clone(), snapshot.clone());
-            button(&r, label, None).connect_clicked(move |_| pick(&w, s.clone(), folders));
+    snapshots.truncate(DAYS);
+    let line = ui::row(4);
+    line.set_homogeneous(true);
+    line.add_css_class("cl-card");
+    let holder = ui::column(14);
+    let mut first: Option<gtk::ToggleButton> = None;
+    // od najstarszej po lewej
+    for snapshot in snapshots.iter().rev() {
+        let day = snapshot.date.get(0..5).unwrap_or(&snapshot.date);
+        let button = gtk::ToggleButton::builder().label(day).css_classes(["q-day"]).build();
+        match &first {
+            Some(group) => button.set_group(Some(group)),
+            None => first = Some(button.clone()),
         }
+        let (w, s, holder) = (win.clone(), snapshot.clone(), holder.clone());
+        button.connect_toggled(move |b| {
+            if b.is_active() {
+                fill(&w, &holder, &s);
+            }
+        });
+        line.append(&button);
     }
-    win.nav.push(&page("Przywracanie plików", &prefs));
+    body.append(&line);
+    body.append(&holder);
+    if let Some(newest) = line.last_child().and_downcast::<gtk::ToggleButton>() {
+        newest.set_active(true);
+    }
+    body
+}
+
+/// Foldery z wybranego dnia i wybór pojedynczych rzeczy.
+fn fill(win: &Rc<Win>, holder: &gtk::Box, snapshot: &system::Snapshot) {
+    while let Some(child) = holder.first_child() {
+        holder.remove(&child);
+    }
+    holder.append(&ui::label(&snapshot.date, "cl-section"));
+    let group = ui::group();
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(&snapshot.home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    folders.sort();
+    for folder in folders.into_iter().take(8) {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let button = ui::button("Przywróć", Kind::Tonal);
+        button.add_css_class("small");
+        let (w, s) = (win.clone(), snapshot.clone());
+        button.connect_clicked(move |_| copy(&w, s.clone(), vec![folder.clone()]));
+        ui::push(&group, &ui::item(Some(ui::tile("folder-symbolic", "blue", 32).upcast_ref()), &name, "", Some(button.upcast_ref())));
+    }
+    holder.append(&group);
+    let actions = ui::row(8);
+    for (label, folders) in [("Wybierz pliki…", false), ("Wybierz folder…", true)] {
+        let button = ui::button(label, Kind::Tonal);
+        let (w, s) = (win.clone(), snapshot.clone());
+        button.connect_clicked(move |_| pick(&w, s.clone(), folders));
+        actions.append(&button);
+    }
+    let browse = ui::button("Przeglądaj kopię", Kind::Ghost);
+    let (w, home) = (win.clone(), snapshot.home.clone());
+    browse.connect_clicked(move |_| {
+        let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(&home)));
+        let w2 = w.clone();
+        launcher.launch(Some(&w.window), gtk::gio::Cancellable::NONE, move |result| {
+            if let Err(e) = result {
+                info(&w2, "Nie udało się otworzyć", e.message());
+            }
+        });
+    });
+    actions.append(&browse);
+    holder.append(&actions);
 }
 
 fn pick(win: &Rc<Win>, snapshot: system::Snapshot, folders: bool) {
@@ -71,32 +135,47 @@ fn copy(win: &Rc<Win>, snapshot: system::Snapshot, paths: Vec<PathBuf>) {
     let into = gtk::glib::home_dir().join(RESTORED);
     let win = win.clone();
     gtk::glib::spawn_future_local(async move {
-        let waiting = adw::AlertDialog::new(Some("Kopiuję…"), Some("Duże foldery mogą potrwać."));
-        waiting.set_can_close(false);
-        waiting.present(Some(&win.window));
+        let waiting = gtk::Window::builder()
+            .modal(true)
+            .deletable(false)
+            .transient_for(&win.window)
+            .default_width(300)
+            .css_classes(["cl-dialog"])
+            .build();
+        waiting.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
+        let inner = ui::column(10);
+        inner.set_margin_top(20);
+        inner.set_margin_bottom(20);
+        inner.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).build());
+        inner.append(&gtk::Label::new(Some("Kopiuję… Duże foldery mogą potrwać.")));
+        waiting.set_child(Some(&inner));
+        waiting.present();
         let target = into.clone();
         let result = gtk::gio::spawn_blocking(move || system::restore(&snapshot, &paths, &target))
             .await
             .unwrap_or_else(|_| Err("Kopiowanie się przerwało.".into()));
-        waiting.force_close();
+        waiting.destroy();
         match result {
-            Ok(folder) => tell(&win, "Przywrócono", &format!("Kopie są w {}", folder.display()), Some(&folder)),
-            Err(e) => tell(&win, "Nie udało się przywrócić", &e, None),
+            Ok(folder) => done(&win, &folder),
+            Err(e) => info(&win, "Nie udało się przywrócić", &e),
         }
     });
 }
 
-fn tell(win: &Rc<Win>, title: &str, body: &str, folder: Option<&Path>) {
-    let dialog = adw::AlertDialog::new(Some(title), Some(&theme::escape(body)));
-    dialog.set_body_use_markup(true);
+fn done(win: &Rc<Win>, folder: &Path) {
+    let dialog = AlertDialog::builder()
+        .heading("Przywrócono")
+        .body(format!("Kopie są w {}", folder.display()))
+        .build();
     dialog.add_response("ok", "OK");
-    if let Some(folder) = folder {
-        dialog.add_response("open", "Otwórz folder");
-        let (folder, window) = (folder.to_path_buf(), win.window.clone());
-        dialog.connect_response(Some("open"), move |_, _| {
+    dialog.add_response("open", "Otwórz folder");
+    dialog.set_response_appearance("open", ResponseAppearance::Suggested);
+    let (folder, window) = (folder.to_path_buf(), win.window.clone());
+    dialog.connect_response(None, move |_, response| {
+        if response == "open" {
             let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(&folder)));
             launcher.launch(Some(&window), gtk::gio::Cancellable::NONE, |_| {});
-        });
-    }
+        }
+    });
     dialog.present(Some(&win.window));
 }
