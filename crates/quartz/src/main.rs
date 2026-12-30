@@ -646,8 +646,7 @@ fn repair_page(win: &Rc<Win>) -> gtk::Box {
         inner.append(&tile);
         let name = ui::label(title, "cl-name");
         name.set_wrap(true);
-        name.set_vexpand(true);
-        name.set_valign(gtk::Align::End);
+        name.set_margin_top(10);
         inner.append(&name);
         let sub = ui::label(text, "cl-dim");
         sub.set_wrap(true);
