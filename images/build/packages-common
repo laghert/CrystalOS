@@ -2,3 +2,9 @@
 gnome-text-editor google-noto-color-emoji-fonts google-noto-sans-fonts gtk4 gtk4-layer-shell libadwaita
 libseat loupe papers rsms-inter-fonts steam-devices mpv-libs pipewire-pulseaudio podman wireplumber xdg-desktop-portal xdg-desktop-portal-gtk
 xorg-x11-server-Xwayland zsh zsh-autosuggestions zsh-syntax-highlighting
+# Programy Windows z terminala i dla skryptów (Sklep i Amethyst używają Bottles).
+wine wine-mono winetricks
+# Programowanie: Rust i kompilator C.
+cargo rust gcc gcc-c++ make pkgconf-pkg-config
+# Drukarki i skanery z okna.
+system-config-printer simple-scan
