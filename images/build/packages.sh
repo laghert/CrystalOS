@@ -25,7 +25,7 @@ fi
 # Kamera wirtualna (OBS) i pady: moduły budowane przez Universal Blue dla tego samego jądra.
 for mod in v4l2loopback xpadneo; do
     if compgen -G "/ctx/akmods/kmods/kmod-$mod-$kernel-*.rpm" >/dev/null; then
-        common=(/ctx/akmods/common/"$mod"-[0-9]*.rpm)
+        common=(/ctx/akmods/common/"$mod"-[0-9k]*.rpm)
         dnf -y install --setopt=install_weak_deps=False "${common[@]}" /ctx/akmods/kmods/kmod-"$mod"-"$kernel"-*.rpm
     else
         echo "UWAGA: brak modułu $mod dla jądra $kernel" >&2
