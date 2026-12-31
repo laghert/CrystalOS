@@ -55,14 +55,18 @@ jobs:
               sudo --preserve-env=SOURCES_TOKEN podman build $flags -f images/Containerfile \
                   --secret id=github_token,env=SOURCES_TOKEN --target "app-$app" -t "localhost/app-${app,,}" .
               commit=$(grep "^$app|" images/sources.lock | cut -d'|' -f3)
+              # Quartz i firstboot są z tego repozytorium.
+              [[ $app != CrystalOS ]] || commit=$(git rev-parse HEAD)
               id=$(sudo podman create "localhost/app-${app,,}" true)
               sudo rm -rf out # pliki z kontenera należą do roota
               mkdir out
               sudo podman cp "$id:/out/." out
               sudo podman rm "$id" >/dev/null
               file=$app-$commit.tar.gz
-              # Znaczniki wersji należą do obrazu: nakładka nie może ich przesłaniać.
-              sudo tar --owner=0 --group=0 --exclude=./usr/share/crystalos -C out -czf "dist/$file" .
+              # Znaczniki wersji należą do obrazu, a wpis sesji obraz przerabia po swojemu:
+              # nakładka nie może ich przesłaniać. Poza /usr i tak nic nie trafia.
+              sudo tar --owner=0 --group=0 --exclude=./usr/share/crystalos \
+                  --exclude=./usr/share/wayland-sessions -C out -czf "dist/$file" ./usr
               echo "app $app $commit $(sha256sum "dist/$file" | cut -d' ' -f1)" >>manifest.txt
           done
           cat manifest.txt
