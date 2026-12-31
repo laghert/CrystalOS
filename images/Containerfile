@@ -2,6 +2,8 @@
 # oraz --target nvidia. Kontekst budowania to katalog główny repozytorium.
 ARG FEDORA=45
 ARG DESKTOP=crystalde
+# Sterowniki dla jądra obrazu bazowego: images/build/akmods-tag.sh.
+ARG AKMODS_TAG=main-45
 
 # Każdy program ma własny etap: zmiana jednego nie kompiluje pozostałych. Etap dostaje z
 # sources.lock tylko swoje wiersze i sam usuwa źródła, więc warstwy zapamiętywane w rejestrze
@@ -128,7 +130,7 @@ RUN --mount=type=secret,id=github_token,required=false \
     bash /ctx/build/build-apps.sh CrystalOS && rm -rf /src
 
 # Sterownik Wi-Fi Broadcom „wl” zbudowany przez Universal Blue.
-FROM ghcr.io/ublue-os/akmods:main-${FEDORA} AS akmods
+FROM ghcr.io/ublue-os/akmods:${AKMODS_TAG} AS akmods
 
 FROM ghcr.io/ublue-os/base-main:${FEDORA} AS system
 ARG DESKTOP
@@ -157,10 +159,12 @@ ARG VERSION=lokalna
 LABEL org.opencontainers.image.title="CrystalOS" org.opencontainers.image.version="${VERSION}" containers.bootc=1
 
 # Wariant ze sterownikami NVIDIA (moduły budowane przez Universal Blue dla tego samego jądra).
-FROM ghcr.io/ublue-os/akmods-nvidia-open:main-${FEDORA} AS akmods-nvidia
+FROM ghcr.io/ublue-os/akmods-nvidia-open:${AKMODS_TAG} AS akmods-nvidia
 FROM system AS nvidia
 COPY --from=akmods-nvidia /rpms /tmp/akmods-rpms
-RUN find /tmp/akmods-rpms -name '*.rpm' && \
+# Moduł dla innego jądra dociągnąłby drugie jądro, więc wtedy budowa ma się nie udać.
+RUN kernel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core) && \
+    compgen -G "/tmp/akmods-rpms/kmods/*$kernel*.rpm" >/dev/null && \
     dnf -y install /tmp/akmods-rpms/ublue-os/*.rpm /tmp/akmods-rpms/kmods/*.rpm && \
     dnf -y install nvidia-driver nvidia-driver-libs && \
     curl -fsSL --retry 3 -o /etc/yum.repos.d/nvidia-container-toolkit.repo \

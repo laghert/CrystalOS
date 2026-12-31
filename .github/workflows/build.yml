@@ -93,7 +93,7 @@ jobs:
           sudo --preserve-env=SOURCES_TOKEN podman build $CACHE_FLAGS -f images/Containerfile \
             --secret id=github_token,env=SOURCES_TOKEN \
             --target "${{ matrix.flavor }}" --build-arg DESKTOP="${{ matrix.desktop }}" \
-            --build-arg VERSION="45.$(date +%Y%m%d)" --build-arg BUILD_TIME="$(git log -1 --format=%ct)" \
+            --build-arg VERSION="45.$(date +%Y%m%d)" --build-arg AKMODS_TAG="$(images/build/akmods-tag.sh)" --build-arg BUILD_TIME="$(git log -1 --format=%ct)" \
             -t "$IMAGE:$TAG" .
       - name: Opublikuj
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
