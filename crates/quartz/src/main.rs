@@ -283,16 +283,35 @@ fn run(win: &Rc<Win>, title: &'static str, steps: Vec<Step>) {
     let bar = gtk::ProgressBar::new();
     body.append(&bar);
     let list = ui::group();
-    let marks: Vec<gtk::Image> = steps
+    // co będzie w którym kroku, żeby było widać, na co się czeka
+    let about: Vec<String> = steps
         .iter()
         .map(|s| {
+            let check = win.check.borrow();
+            let names = |apps: &[system::App]| {
+                apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+            };
+            let text = check.as_ref().map_or_else(String::new, |c| match s.title {
+                "Programy CrystalOS" => names(&c.crystal_apps),
+                "Programy ze Sklepu" => names(&c.apps),
+                "Programy z plików" => names(&c.appimages),
+                _ => String::new(),
+            });
+            if text.is_empty() { "Czeka".to_string() } else { short_line(&text) }
+        })
+        .collect();
+    let rows: Vec<(gtk::Image, gtk::Label)> = steps
+        .iter()
+        .zip(&about)
+        .filter_map(|(s, about)| {
             let mark = gtk::Image::builder()
                 .css_classes(["q-mark"])
                 .valign(gtk::Align::Center)
                 .pixel_size(12)
                 .build();
-            ui::push(&list, &ui::item(Some(mark.upcast_ref()), s.title, "", None));
-            mark
+            let row = ui::item(Some(mark.upcast_ref()), s.title, about, None);
+            ui::push(&list, &row);
+            Some((mark, subtitle(&row)?))
         })
         .collect();
     body.append(&list);
@@ -325,54 +344,83 @@ fn run(win: &Rc<Win>, title: &'static str, steps: Vec<Step>) {
 
     let win = win.clone();
     glib::spawn_future_local(async move {
-        // pasek pulsuje, bo polecenia nie mówią, ile im zostało
+        // pasek pulsuje, dopóki polecenie nie poda procentów
+        let known = Rc::new(std::cell::Cell::new(false));
         let pulse = {
-            let bar = bar.clone();
+            let (bar, known) = (bar.clone(), known.clone());
             glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
-                bar.pulse();
+                if !known.get() {
+                    bar.pulse();
+                }
                 glib::ControlFlow::Continue
             })
         };
         let buffer = log.buffer();
-        let mut failed = None;
-        for (step, mark) in steps.iter().zip(&marks) {
+        let total = steps.len() as f64;
+        let mut failed = 0;
+        let mut skipped_any = false;
+        for (index, (step, (mark, sub))) in steps.iter().zip(&rows).enumerate() {
             mark.add_css_class("now");
+            sub.set_text("Pracuję…");
+            known.set(false);
             let cancel = Cancel::default();
             let rx = spawn(&step.command, None, &cancel);
             let mut skipped = false;
+            let mut last = String::new();
+            let mut ok = false;
             while let Ok(event) = rx.recv().await {
                 match event {
                     Event::Line(line) => {
                         skipped |= line.starts_with("Nie pobrano:");
+                        if let Some(part) = percent(&line) {
+                            known.set(true);
+                            bar.set_fraction((index as f64 + part) / total);
+                        }
+                        let short = short_line(&line);
+                        if !short.is_empty() {
+                            sub.set_text(&short);
+                            last = short;
+                        }
                         let mut end = buffer.end_iter();
                         buffer.insert(&mut end, &format!("{line}\n"));
                     }
-                    Event::Exit(true) => break,
-                    Event::Exit(false) => {
-                        failed = Some(if skipped {
-                            "Najnowsza wersja nie działa na tym komputerze, więc ją pominąłem."
-                        } else {
-                            "Nie udało się. Zajrzyj do szczegółów."
-                        });
+                    Event::Exit(success) => {
+                        ok = success;
                         break;
                     }
                 }
             }
             mark.remove_css_class("now");
-            if failed.is_some() {
+            if ok {
+                mark.add_css_class("done");
+                mark.set_icon_name(Some("object-select-symbolic"));
+                sub.set_text("Gotowe");
+            } else {
+                // błąd jednego źródła nie zatrzymuje pozostałych
                 mark.add_css_class("failed");
-                break;
+                failed += 1;
+                if skipped {
+                    skipped_any = true;
+                    sub.set_text("Najnowsza wersja nie działa na tym komputerze, więc ją pominąłem.");
+                } else if last.is_empty() {
+                    sub.set_text("Nie udało się");
+                } else {
+                    sub.set_text(&format!("Nie udało się: {last}"));
+                }
             }
-            mark.add_css_class("done");
-            mark.set_icon_name(Some("object-select-symbolic"));
         }
         pulse.remove();
         bar.set_fraction(1.0);
-        if failed.is_some() {
+        if failed > 0 {
             details.set_expanded(true);
         }
         heading.unparent();
-        body.prepend(&head(failed.map_or("Gotowe", |_| "Nie udało się"), failed.unwrap_or("Wszystko poszło dobrze."), None));
+        let (title, text) = match failed {
+            0 => ("Gotowe", "Wszystko poszło dobrze."),
+            _ if skipped_any && failed == 1 => ("Gotowe", "Jedną wersję pominąłem, reszta poszła dobrze."),
+            _ => ("Nie wszystko się udało", "Przy kroku z błędem widać powód."),
+        };
+        body.prepend(&head(title, text, None));
         win.busy.set(false);
         done.set_visible(true);
     });
@@ -442,6 +490,7 @@ fn pending(win: &Win) -> usize {
     win.check.borrow().as_ref().map_or(0, |c| {
         c.crystal_apps.len()
             + c.apps.len()
+            + c.appimages.len()
             + usize::from(c.system == SystemUpdate::Available && !staged)
     })
 }
@@ -570,6 +619,56 @@ fn state_page(win: &Rc<Win>) -> gtk::Box {
     body
 }
 
+fn new_version(app: &system::App) -> String {
+    if app.version.is_empty() {
+        String::new()
+    } else {
+        format!("Nowa wersja: {}", app.version)
+    }
+}
+
+/// Ostatni procent w wierszu dziennika (`… 45% …`).
+fn percent(line: &str) -> Option<f64> {
+    let end = line.rfind('%')?;
+    let start = line[..end]
+        .rfind(|c: char| !c.is_ascii_digit())
+        .map_or(0, |i| i + line[i..].chars().next().map_or(1, char::len_utf8));
+    line[start..end]
+        .parse::<u8>()
+        .ok()
+        .filter(|p| *p <= 100)
+        .map(|p| f64::from(p) / 100.0)
+}
+
+/// Wiersz dziennika jako podpis kroku: bez kodów kolorów i nie za długi.
+fn short_line(line: &str) -> String {
+    let mut out = String::new();
+    let mut escape = false;
+    for c in line.chars() {
+        match c {
+            '\u{1b}' => escape = true,
+            c if escape => escape = !c.is_ascii_alphabetic(),
+            c if !c.is_control() => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.trim();
+    if out.chars().count() > 90 {
+        format!("{}…", out.chars().take(89).collect::<String>())
+    } else {
+        out.to_string()
+    }
+}
+
+/// Podpis wiersza z `ui::item`.
+fn subtitle(row: &gtk::Box) -> Option<gtk::Label> {
+    row.first_child()?
+        .next_sibling()?
+        .last_child()?
+        .downcast()
+        .ok()
+}
+
 fn updates_page(win: &Rc<Win>) -> gtk::Box {
     let body = ui::column(10);
     let count = pending(win);
@@ -633,7 +732,16 @@ fn updates_page(win: &Rc<Win>) -> gtk::Box {
         let group = ui::group();
         for app in &check.apps {
             let size = ui::label(&app.size, "cl-dim");
-            ui::push(&group, &ui::item(Some(ui::tile("view-grid-symbolic", "blue", 36).upcast_ref()), &app.name, "", Some(size.upcast_ref())));
+            ui::push(&group, &ui::item(Some(ui::tile("view-grid-symbolic", "blue", 36).upcast_ref()), &app.name, &new_version(app), Some(size.upcast_ref())));
+        }
+        body.append(&group);
+    }
+    if !check.appimages.is_empty() {
+        body.append(&section("Programy z plików (AppImage)"));
+        let group = ui::group();
+        for app in &check.appimages {
+            let size = ui::label(&app.size, "cl-dim");
+            ui::push(&group, &ui::item(Some(ui::tile("package-x-generic-symbolic", "orange", 36).upcast_ref()), &app.name, &new_version(app), Some(size.upcast_ref())));
         }
         body.append(&group);
     }
@@ -958,5 +1066,18 @@ fn describe(d: &system::Deployment) -> String {
     match date {
         Some(date) => format!("{} z {date}", d.version),
         None => d.version.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_is_read_from_a_line() {
+        assert_eq!(percent("Pobieranie ▕███ ▏ 45% 2 MB/s"), Some(0.45));
+        assert_eq!(percent("100%"), Some(1.0));
+        assert_eq!(percent("bez procentów"), None);
+        assert_eq!(short_line("\u{1b}[1;32m✓\u{1b}[0m gotowe\r"), "✓ gotowe");
     }
 }

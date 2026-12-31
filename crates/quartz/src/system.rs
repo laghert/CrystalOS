@@ -196,6 +196,8 @@ pub struct Check {
     pub crystal_apps: Vec<App>,
     /// Flatpaki, dla których czeka nowa wersja.
     pub apps: Vec<App>,
+    /// AppImage z ~/Applications (sprawdza `lpm appimage check`).
+    pub appimages: Vec<App>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -203,6 +205,8 @@ pub struct App {
     pub name: String,
     /// Rozmiar do pobrania tak, jak podaje go flatpak; może być pusty.
     pub size: String,
+    /// Która wersja czeka; może być pusta.
+    pub version: String,
 }
 
 pub fn parse_apps(text: &str) -> Vec<App> {
@@ -210,10 +214,36 @@ pub fn parse_apps(text: &str) -> Vec<App> {
         .filter_map(|line| {
             let mut columns = line.split('\t');
             let name = columns.next()?.trim();
+            let version = columns.next().unwrap_or_default().trim();
             (!name.is_empty()).then(|| App {
                 name: name.to_string(),
                 size: columns.next().unwrap_or_default().trim().to_string(),
+                version: version.to_string(),
             })
+        })
+        .collect()
+}
+
+/// Odpowiedź `lpm appimage check --json`: tylko te, które mają nowszą wersję.
+pub fn parse_appimages(json: &str) -> Vec<App> {
+    let value: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    value["apps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|a| a["update"].as_bool() == Some(true))
+        .map(|a| {
+            let text = |key: &str| a[key].as_str().unwrap_or_default().to_string();
+            let megabytes = a["size"].as_u64().unwrap_or(0).div_ceil(1_048_576);
+            App {
+                name: text("name"),
+                size: if megabytes == 0 {
+                    String::new()
+                } else {
+                    format!("{megabytes} MB")
+                },
+                version: text("available"),
+            }
         })
         .collect()
 }
@@ -274,6 +304,7 @@ pub fn parse_crystal_apps(
                     let short = commit.get(..7).unwrap_or(commit);
                     wanted.push(App {
                         name: name.to_string(),
+                        version: String::new(),
                         size: short.to_string(),
                     });
                 }
@@ -324,12 +355,16 @@ pub fn check(booted: Option<&Deployment>, bad: &str) -> Option<Check> {
     let crystal_apps = check_crystal_apps();
     let apps = output(
         "flatpak",
-        &["remote-ls", "--updates", "--app", "--columns=name,download-size"],
+        &["remote-ls", "--updates", "--app", "--columns=name,version,download-size"],
     )?;
     Some(Check {
         system,
         crystal_apps,
         apps: parse_apps(&apps),
+        // brak sieci dla AppImage nie może unieważnić reszty sprawdzenia
+        appimages: output("lpm", &["appimage", "check", "--json"])
+            .map(|json| parse_appimages(&json))
+            .unwrap_or_default(),
     })
 }
 
@@ -492,10 +527,16 @@ mod tests {
 
     #[test]
     fn app_updates_have_names_and_sizes() {
-        let apps = parse_apps("Discord\t57,1 MB\n\nGIMP\n");
+        let apps = parse_apps("Discord\t1.2\t57,1 MB\n\nGIMP\n");
         assert_eq!(apps.len(), 2);
         assert_eq!((apps[0].name.as_str(), apps[0].size.as_str()), ("Discord", "57,1 MB"));
+        assert_eq!(apps[0].version, "1.2");
         assert_eq!(apps[1].size, "");
+        let images = parse_appimages(
+            r#"{"apps":[{"name":"rpcs3","update":true,"size":2097152,"available":"v2"},{"name":"x","update":false}]}"#,
+        );
+        assert_eq!(images.len(), 1);
+        assert_eq!((images[0].size.as_str(), images[0].version.as_str()), ("2 MB", "v2"));
     }
 
     #[test]
