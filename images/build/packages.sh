@@ -38,7 +38,8 @@ dnf -y remove firefox firefox-langpacks
 # Logo przy starcie: CrystalOS zamiast Fedory. Obraz siedzi w plikach startowych (initramfs),
 # więc trzeba je zbudować od nowa.
 install -Dm644 /ctx/watermark.png /usr/share/plymouth/themes/spinner/watermark.png
-DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kernel" --reproducible --zstd --add ostree -f "/usr/lib/modules/$kernel/initramfs.img"
+# Kamera wirtualna nie należy do plików startowych: załadowana tam nie widzi naszych ustawień.
+DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kernel" --reproducible --zstd --add ostree --omit-drivers v4l2loopback -f "/usr/lib/modules/$kernel/initramfs.img"
 chmod 0600 "/usr/lib/modules/$kernel/initramfs.img"
 
 dnf clean all
