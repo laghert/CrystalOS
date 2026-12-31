@@ -33,7 +33,11 @@ po wypchnięciu commita i wpisaniu go tam.
 
 ## Budowanie i publikowanie (lokalnie)
 
-Na komputerze właściciela nie ma podmana, więc obraz buduje maszyna wirtualna.
+Na CrystalOS z podmanem obraz buduje się wprost, z magazynem na dużym dysku
+(`podman --root …`), `--secret id=github_token,env=…` dla CrystalDE oraz
+`--build-arg AKMODS_TAG="$(images/build/akmods-tag.sh)"`: bez niego sterowniki mogą być dla innego
+jądra niż baza. Listy `images/build/packages-*` nie mogą mieć komentarzy.
+Bez podmana obraz buduje maszyna wirtualna.
 
 ```bash
 test/vm.sh builder
