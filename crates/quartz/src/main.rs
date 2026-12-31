@@ -1,6 +1,8 @@
 //! Quartz: stan systemu, aktualizacje, naprawa, kopie plików i sprzęt.
 //! Wygląd według docs/design/calcite/STYL.md.
 
+mod backup;
+mod diagnostics;
 mod restore;
 mod system;
 
@@ -598,7 +600,15 @@ fn updates_page(win: &Rc<Win>) -> gtk::Box {
     if check.system == SystemUpdate::Available && staged.is_none() {
         body.append(&section("System"));
         let group = ui::group();
-        ui::push(&group, &ui::item(Some(ui::tile("folder-download-symbolic", "green", 36).upcast_ref()), "Nowa wersja CrystalOS", "System i programy wbudowane", None));
+        ui::push(
+            &group,
+            &ui::item(
+                Some(ui::tile("folder-download-symbolic", "green", 36).upcast_ref()),
+                "Nowa wersja CrystalOS",
+                "Poprawki bezpieczeństwa, jądro systemu i programy wbudowane",
+                None,
+            ),
+        );
         body.append(&group);
     }
     if !check.crystal_apps.is_empty() {
@@ -627,7 +637,7 @@ fn updates_page(win: &Rc<Win>) -> gtk::Box {
         }
         body.append(&group);
     }
-    let note = ui::label("Coś pójdzie nie tak? Zawsze wrócisz do poprzedniej wersji.", "cl-dim");
+    let note = ui::label("Coś pójdzie nie tak? Zawsze wrócisz do poprzedniej wersji. Aktualizacje pobierają się w tle, a Twoje pliki zostają nietknięte.", "cl-dim");
     note.set_wrap(true);
     note.set_margin_top(6);
     body.append(&note);
@@ -651,12 +661,13 @@ fn repair_page(win: &Rc<Win>) -> gtk::Box {
     let body = ui::column(14);
     body.append(&head("Co nie działa?", "Wybierz, a ja sprawdzę. Zanim coś zmienię, zapytam.", None));
     let grid = gtk::Grid::builder().column_spacing(12).row_spacing(12).column_homogeneous(true).build();
-    let cards: [Card; 5] = [
+    let cards: [Card; 6] = [
         ("edit-undo-symbolic", "blue", "Zepsuło się po aktualizacji", "Wróć do poprzedniej wersji", rollback),
         ("network-wireless-symbolic", "green", "Wi-Fi albo obraz", "Sprawdzę sterowniki", |w| open(w, Page::Hardware)),
         ("video-display-symbolic", "violet", "Pulpit wygląda dziwnie", "Przywróć domyślny, z kopią", reset_desktop),
         ("text-x-generic-symbolic", "gray", "Zniknął plik", "Odzyskaj z kopii", |w| open(w, Page::Backups)),
-        ("preferences-system-symbolic", "orange", "Coś innego", "Sprawdzę cały system", check_health),
+        ("emblem-system-symbolic", "orange", "Coś innego (diagnostyka)", "Internet, dysk, dźwięk i usługi", run_diagnostics),
+        ("document-save-symbolic", "blue", "Raport do pomocy", "Zapisz bez hasła i loginu", save_report),
     ];
     for (i, (icon, color, title, text, clicked)) in cards.into_iter().enumerate() {
         let inner = ui::column(6);
@@ -726,6 +737,120 @@ fn remove_blocking(win: &Rc<Win>) {
 
 fn check_health(win: &Rc<Win>) {
     run(win, "Sprawdzam system", vec![step("Biblioteki, pulpit i ekran logowania", &[HEALTH])]);
+}
+
+fn run_diagnostics(win: &Rc<Win>) {
+    let win = win.clone();
+    glib::spawn_future_local(async move {
+        let checks = gio::spawn_blocking(diagnostics::run_checks)
+            .await
+            .unwrap_or_default();
+        let body = ui::column(14);
+        let back = ui::button("Wróć do naprawy", Kind::Tonal);
+        let w = win.clone();
+        back.connect_clicked(move |_| open(&w, Page::Repair));
+        body.append(&head(
+            "Wyniki diagnostyki",
+            "Szybkie sprawdzenie internetu, miejsca na dysku, dźwięku, sterowników i usług.",
+            Some(&back),
+        ));
+        let group = ui::group();
+        for item in checks {
+            let (icon, color, tag, ok) = match item.level {
+                diagnostics::Level::Ok => ("object-select-symbolic", "green", "OK", true),
+                diagnostics::Level::Warn => ("dialog-warning-symbolic", "orange", "Uwaga", false),
+                diagnostics::Level::Error => ("dialog-error-symbolic", "orange", "Problem", false),
+            };
+            let tail = state_mark(tag, ok);
+            ui::push(
+                &group,
+                &ui::item(
+                    Some(ui::tile(icon, color, 32).upcast_ref()),
+                    item.title,
+                    &item.detail,
+                    Some(&tail),
+                ),
+            );
+        }
+        body.append(&group);
+        let actions = ui::row(8);
+        let health = ui::button("Głębokie sprawdzanie systemu", Kind::Tonal);
+        let w1 = win.clone();
+        health.connect_clicked(move |_| check_health(&w1));
+        actions.append(&health);
+        let report = ui::button("Zapisz raport do pomocy", Kind::Primary);
+        let w2 = win.clone();
+        report.connect_clicked(move |_| save_report(&w2));
+        actions.append(&report);
+        body.append(&actions);
+        show(&win, &body);
+    });
+}
+
+fn save_report(win: &Rc<Win>) {
+    let win = win.clone();
+    let stamp = glib::DateTime::now_local()
+        .and_then(|t| t.format("%Y-%m-%d_%H%M"))
+        .map_or_else(|_| "raport".into(), |s| s.to_string());
+    let home = glib::home_dir();
+    let dest = if home.join("Pulpit").is_dir() {
+        home.join("Pulpit")
+    } else if home.join("Desktop").is_dir() {
+        home.join("Desktop")
+    } else {
+        home
+    };
+    glib::spawn_future_local(async move {
+        let result = gio::spawn_blocking(move || diagnostics::generate_report(&dest, &stamp))
+            .await
+            .unwrap_or_else(|_| Err("Generowanie raportu zostało przerwane.".into()));
+        match result {
+            Ok(path) => {
+                let dialog = AlertDialog::builder()
+                    .heading("Raport zapisany")
+                    .body(format!(
+                        "Plik znajduje się tutaj:\n{}\n\nNie zawiera Twojego hasła ani nazwy użytkownika.",
+                        path.display()
+                    ))
+                    .build();
+                dialog.add_response("ok", "OK");
+                dialog.add_response("open", "Otwórz folder");
+                dialog.set_response_appearance("open", ResponseAppearance::Suggested);
+                let window = win.window.clone();
+                let parent = path.parent().map(Path::to_path_buf);
+                dialog.connect_response(None, move |_, response| {
+                    if response == "open"
+                        && let Some(dir) = &parent
+                    {
+                        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(dir)));
+                        launcher.launch(Some(&window), gio::Cancellable::NONE, |_| {});
+                    }
+                });
+                dialog.present(Some(&win.window));
+            }
+            Err(e) => info(&win, "Nie udało się zapisać raportu", &e),
+        }
+    });
+}
+
+fn cleanup_disk(win: &Rc<Win>) {
+    let w = win.clone();
+    confirm(
+        win,
+        "Uporządkować miejsce na dysku?",
+        "Usunę nieużywane składniki Flatpaków i zbędne obrazy kontenerów. Twoje pliki i zainstalowane programy zostaną.",
+        "Uporządkuj",
+        move || {
+            run(
+                &w,
+                "Porządkuję dysk",
+                vec![
+                    step("Nieużywane składniki Flatpak", &["flatpak", "uninstall", "--unused", "--noninteractive"]),
+                    step("Stare obrazy kontenerów", &["podman", "image", "prune", "-f"]),
+                ],
+            );
+        },
+    );
 }
 
 /// Najpierw tylko sprawdzenie; instalacja sterowników sprzętu wymaga osobnej zgody.
@@ -800,6 +925,28 @@ fn hardware_page(win: &Rc<Win>) -> gtk::Box {
     firmware.connect_clicked(move |_| check_firmware(&w));
     ui::push(&group, &firmware);
     body.append(&group);
+
+    let data_path = if Path::new("/var").is_dir() { Path::new("/var") } else { Path::new("/") };
+    if let Some(du) = diagnostics::disk_usage(data_path) {
+        body.append(&section("Dysk z danymi"));
+        let disk_group = ui::group();
+        let clean = ui::button("Uporządkuj", Kind::Tonal);
+        clean.add_css_class("small");
+        let w = win.clone();
+        clean.connect_clicked(move |_| cleanup_disk(&w));
+        let sub = format!("Wolne: {} z {} (zajęte {}%)", du.human_avail(), du.human_total(), du.used_percent());
+        let color = if du.used_percent() >= 90 { "orange" } else { "blue" };
+        ui::push(
+            &disk_group,
+            &ui::item(
+                Some(ui::tile("drive-harddisk-symbolic", color, 36).upcast_ref()),
+                "Miejsce na programy i pliki",
+                &sub,
+                Some(clean.upcast_ref()),
+            ),
+        );
+        body.append(&disk_group);
+    }
     body
 }
 

@@ -151,6 +151,15 @@ download = 80
 disk = 230
 
 [[app]]
+id = "thunderbird"
+name = "Thunderbird"
+category = "Komunikacja"
+flatpak = "org.mozilla.Thunderbird"
+download = 110
+disk = 320
+note = "Poczta, kalendarz i kontakty."
+
+[[app]]
 id = "libreoffice"
 name = "LibreOffice"
 category = "Biuro"
@@ -190,3 +199,12 @@ category = "Gry"
 flatpak = "com.valvesoftware.Steam"
 download = 350
 disk = 1000
+
+[[app]]
+id = "heroic"
+name = "Heroic Games Launcher"
+category = "Gry"
+flatpak = "com.heroicgameslauncher.hgl"
+download = 140
+disk = 400
+note = "Do gier z Epic Games Store, GOG i Amazon."

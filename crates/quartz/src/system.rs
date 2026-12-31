@@ -260,10 +260,8 @@ pub fn parse_crystal_apps(
             }
             Some("app") => {
                 let (Some(name), Some(commit)) = (parts.next(), parts.next()) else { continue };
-                if let Some(t) = manifest_time {
-                    if t <= image_time {
-                        return Vec::new();
-                    }
+                if manifest_time.is_some_and(|t| t <= image_time) {
+                    return Vec::new();
                 }
                 let in_base = base_commit(name).is_some_and(|c| c.trim() == commit);
                 let in_overlay = overlay_state

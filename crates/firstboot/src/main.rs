@@ -379,14 +379,26 @@ fn run(view: &adw::ToolbarView, win: &adw::ApplicationWindow, jobs: Rc<Vec<Job>>
             }
         }
         if failed.is_empty() {
+            let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            buttons.set_halign(gtk::Align::Center);
+            let open_quartz = pill("Otwórz Quartz", "flat");
+            let w_q = win.clone();
+            open_quartz.connect_clicked(move |_| {
+                drop(spawn(&["quartz".to_string()], None, &Cancel::default()));
+                w_q.close();
+            });
             let close = pill("Zamknij", "suggested-action");
             let w = win.clone();
             close.connect_clicked(move |_| w.close());
+            buttons.append(&open_quartz);
+            buttons.append(&close);
+            let tips = "Co warto wiedzieć na start:\n• LStore — pobieranie nowych programów.\n• Amethyst — instalowanie plików .exe, .deb, .rpm i AppImage.\n• Quartz — aktualizacje, kopie plików na dysk zewnętrzny oraz diagnostyka.";
             view.set_content(Some(
                 &adw::StatusPage::builder()
                     .icon_name("object-select-symbolic")
                     .title("Wszystko gotowe")
-                    .child(&close)
+                    .description(tips)
+                    .child(&buttons)
                     .build(),
             ));
         } else {
