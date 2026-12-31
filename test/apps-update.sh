@@ -12,6 +12,7 @@ echo VARIANT_ID=crystalde >"$T/os-release"
 cat >"$T/bin/curl" <<'CURL'
 #!/usr/bin/bash
 url=${!#}
+url=${url%%\?*}
 while (($#)); do [[ $1 == -o ]] && out=$2; shift; done
 cp "$FAKE/rel/${url##*/}" "$out"
 CURL

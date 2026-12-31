@@ -64,7 +64,9 @@ fi
 for app in "${wanted[@]}"; do
     read -r name commit sum <<<"$app"
     file=$name-$commit.tar.gz
-    fetch "$file" "$tmp/$file"
+    # Suma w adresie: inaczej pamięć podręczna GitHuba potrafi przez chwilę wydać starą paczkę
+    # o tej samej nazwie.
+    fetch "$file?s=$sum" "$tmp/$file"
     echo "$sum  $tmp/$file" | sha256sum --check --status || die "Paczka $name ma złą sumę kontrolną, nic nie zmieniam."
     # Tylko /usr: nakładka i tak nie widzi nic więcej.
     if tar -tzf "$tmp/$file" | grep -vqE '^\./(usr/.*)?$' || tar -tzf "$tmp/$file" | grep -q '\.\./'; then
